@@ -1,0 +1,22 @@
+{
+  "source": "auto",
+  "proxy": "",
+  "quote": "USDT",
+  "min_quote_volume": 0.0,
+  "max_pairs": 1000,
+  "candle_limit": 288,
+  "ticker_interval": 20.0,
+  "scan_interval": 120.0,
+  "meta_interval": 600.0,
+  "signal_threshold": 55.0,
+  "watch_threshold": 45.0,
+  "alert_move_5m": 2.0,
+  "alert_vol_mult": 3.0,
+  "alert_min_vol_5m": 50000.0,
+  "account_equity": 10000.0,
+  "risk_pct": 1.0,
+  "leverage": 1.0,
+  "host": "127.0.0.1",
+  "port": 8770,
+  "sound": false
+}

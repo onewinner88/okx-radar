@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>链币雷达 · OKX Radar</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="bg-orbit" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">◈</div>
+    <div class="brand-text">
+      <div class="brand-line">
+        <h1>链币雷达</h1>
+        <span class="brand-tag">OKX RADAR</span>
+      </div>
+      <p>1–2 小时拉升 / 下砸概率预警</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="live-pill" id="livePill"><i></i><span id="sourceLabel">连接中</span></div>
+    <div class="clock"><span id="clock">--:--:--</span><em>本地</em></div>
+    <button class="icon-btn" id="refreshBtn" title="立即扫描">↻</button>
+    <button class="icon-btn" id="themeBtn" title="主题颜色">◐</button>
+    <button class="icon-btn" id="soundBtn" title="声音提醒">♪</button>
+    <button class="icon-btn" id="settingsBtn" title="设置">⚙</button>
+  </div>
+</header>
+<div class="scan-line"><i id="scanBar"></i></div>
+
+<div class="theme-pop" id="themePop">
+  <div class="theme-pop-head">
+    <b>主题颜色</b>
+    <span>只改变强调色，红涨绿跌保持不变</span>
+  </div>
+  <div class="theme-swatches" id="themeSwatches">
+    <button class="theme-swatch" data-theme="classic"><i style="--sw:#ff5b6e;--sw2:#7c3aed"></i><span>经典</span></button>
+    <button class="theme-swatch" data-theme="ocean"><i style="--sw:#38bdf8;--sw2:#6366f1"></i><span>冰蓝</span></button>
+    <button class="theme-swatch" data-theme="emerald"><i style="--sw:#20d6a0;--sw2:#0ea5a0"></i><span>翡翠</span></button>
+    <button class="theme-swatch" data-theme="violet"><i style="--sw:#c084fc;--sw2:#ec4899"></i><span>紫夜</span></button>
+    <button class="theme-swatch" data-theme="amber"><i style="--sw:#fbbf24;--sw2:#f97316"></i><span>橙焰</span></button>
+  </div>
+</div>
+
+<div class="source-note" id="sourceNote">
+  <span class="note-ico">◌</span>
+  <span id="sourceNoteText">正在连接行情源…</span>
+  <button id="noteClose" class="note-close" title="收起">✕</button>
+</div>
+
+<main>
+  <section class="summary-grid">
+    <article class="stat-card up">
+      <div class="stat-top"><span>拉升预警</span><span class="stat-arrow">▲</span></div>
+      <div class="stat-value" id="statPump">–</div>
+      <div class="stat-sub" id="statPumpSub">未来 1–2 小时偏多</div>
+      <div class="stat-spark"><i></i></div>
+    </article>
+    <article class="stat-card down">
+      <div class="stat-top"><span>下砸预警</span><span class="stat-arrow">▼</span></div>
+      <div class="stat-value" id="statDump">–</div>
+      <div class="stat-sub" id="statDumpSub">未来 1–2 小时偏空</div>
+      <div class="stat-spark"><i></i></div>
+    </article>
+    <article class="stat-card warn">
+      <div class="stat-top"><span>突发异动</span><span class="stat-arrow">⚡</span></div>
+      <div class="stat-value" id="statSudden">–</div>
+      <div class="stat-sub">近 30 分钟放量脉冲</div>
+      <div class="stat-spark"><i></i></div>
+    </article>
+    <article class="stat-card info">
+      <div class="stat-top"><span>监控覆盖</span><span class="stat-arrow">◎</span></div>
+      <div class="stat-value" id="statTracked">–</div>
+      <div class="stat-sub" id="statUniverse">全市场 USDT 交易对</div>
+      <div class="stat-spark"><i></i></div>
+    </article>
+  </section>
+
+  <section class="market-strip">
+    <div class="market-btc">
+      <span class="market-label">BTC</span>
+      <strong id="btcPrice">–</strong>
+      <span class="pct" id="btcChg">–</span>
+      <span class="market-mini">15m <b id="btcR15">–</b></span>
+      <span class="market-mini">1h <b id="btcR1h">–</b></span>
+    </div>
+    <div class="breadth">
+      <div class="breadth-head"><span>市场广度</span><b id="breadthText">–</b></div>
+      <div class="breadth-bar"><i id="breadthFill"></i></div>
+      <div class="breadth-foot"><span class="up">上涨 <b id="breadthUp">–</b></span><span class="down">下跌 <b id="breadthDown">–</b></span></div>
+    </div>
+    <div class="market-tag"><span>强势板块</span><b id="hotSector">–</b></div>
+    <div class="market-tag"><span>弱势板块</span><b id="coldSector">–</b></div>
+    <div class="market-next"><span>下次扫描</span><b id="nextScan">–</b></div>
+  </section>
+
+  <div class="workspace">
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="radar">信号雷达</button>
+      <button class="tab" data-tab="stocks">股票板块</button>
+      <button class="tab" data-tab="market">全市场</button>
+      <button class="tab" data-tab="plans">交易计划</button>
+      <button class="tab" data-tab="perf">信号验证</button>
+      <button class="tab" data-tab="alerts">突发异动<span class="tab-badge" id="alertBadge">0</span></button>
+      <button class="tab" data-tab="events">今日异动</button>
+      <button class="tab" data-tab="sectors">板块分布</button>
+      <button class="tab" data-tab="help">说明</button>
+    </nav>
+
+    <div class="toolbar" id="radarToolbar">
+      <div class="search">
+        <span class="search-ico">⌕</span>
+        <input id="searchInput" type="text" placeholder="搜索币种 / 类型，如 AKE、Meme" autocomplete="off">
+      </div>
+      <div class="filter-chips" id="filterChips">
+        <button class="chip active" data-filter="all">全部</button>
+        <button class="chip" data-filter="pump">拉升</button>
+        <button class="chip" data-filter="dump">下砸</button>
+        <button class="chip" data-filter="watch">观察</button>
+        <button class="chip" data-filter="meme">Meme</button>
+        <button class="chip" data-filter="stock">股票</button>
+        <button class="chip" data-filter="cn">国内公司</button>
+        <button class="chip" data-filter="new">新币</button>
+        <button class="chip" data-filter="micro">小市值</button>
+      </div>
+      <select id="sectorSelect" class="select" title="按类型筛选">
+        <option value="">全部类型</option>
+      </select>
+      <select id="sortSelect" class="select" title="排序">
+        <option value="signal">信号强度</option>
+        <option value="chg24">24h 涨跌</option>
+        <option value="r15">15m 涨跌</option>
+        <option value="r1h">1h 涨跌</option>
+        <option value="vol">成交量</option>
+        <option value="expected">预计波动</option>
+      </select>
+    </div>
+
+    <section class="tab-panel active" id="tab-radar">
+      <div class="table-card">
+        <div class="table-head">
+          <div>
+            <h2>方向信号</h2>
+            <p id="tableSummary">正在加载…</p>
+          </div>
+          <div class="legend">
+            <span><i class="dot up"></i>拉升</span>
+            <span><i class="dot down"></i>下砸</span>
+            <span><i class="dot warn"></i>观察</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="signal-table">
+            <thead>
+              <tr>
+                <th class="col-symbol">币种</th>
+                <th class="col-type">类型</th>
+                <th class="col-price">现价</th>
+                <th class="col-pct">24h</th>
+                <th class="col-pct">15m</th>
+                <th class="col-pct">1h</th>
+                <th class="col-vol">量比</th>
+                <th class="col-sig">信号</th>
+                <th class="col-plan">计划</th>
+                <th class="col-score">强度</th>
+                <th class="col-exp">预计 2h</th>
+                <th class="col-reason">触发原因</th>
+                <th class="col-spark">走势</th>
+              </tr>
+            </thead>
+            <tbody id="signalBody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="radarPager"></div>
+        <div class="empty" id="radarEmpty" hidden>
+          <div class="empty-ico">⌁</div>
+          <p>当前筛选条件下没有信号</p>
+          <span>试试切换类型，或等待下一轮扫描</span>
+        </div>
+      </div>
+      <aside class="side-note">
+        <h3>怎么看这张表</h3>
+        <p><b>强度</b>是规则模型给未来 1–2 小时方向打的分，不是胜率。分数越高，说明动量、量能、结构、相对强度越一致。</p>
+        <p><b>拉升 / 下砸</b>只代表方向倾向；若同时出现“超买 / 超卖”提示，追单风险会明显上升。</p>
+        <p>点击任意一行查看 K 线、信号拆解和关键价位。</p>
+        <div class="side-tip">红色 = 上涨 / 拉升　绿色 = 下跌 / 下砸</div>
+      </aside>
+    </section>
+
+    <section class="tab-panel" id="tab-stocks">
+      <div class="panel-head">
+        <div><h2>股票板块</h2><p>先分「国内 / 海外」，再按中国（含港台）/ 美国 / 日本 / 韩国 / 欧洲细分；半导体、科技等作为子行业。国内公司发行的币单独标为「中国公司」，不放入山寨。</p></div>
+        <span class="tag-note" id="stockSummary">正在加载…</span>
+      </div>
+
+      <div class="stock-block">
+        <div class="stock-block-head"><span class="dot warn"></span><h3>市场指数</h3><span>中美日韩市场温度 · 仅作背景参考</span></div>
+        <div class="index-grid" id="indexGrid"></div>
+      </div>
+
+      <div class="stock-block" style="margin-top:12px">
+        <div class="stock-block-head"><span class="dot up"></span><h3>主流币</h3><span>BTC · ETH · ZEC · SOL · XRP · BNB · DOGE 等</span></div>
+        <div class="major-grid" id="majorGrid"></div>
+      </div>
+
+      <div class="stock-block" id="companyBlock" style="margin-top:12px" hidden>
+        <div class="stock-block-head"><span class="dot warn"></span><h3>国内公司币</h3><span id="companyCount">中国公司发行/关联 · 不归入山寨</span></div>
+        <div class="stock-grid" id="companyBoard"></div>
+      </div>
+
+      <div class="stock-filter-row">
+        <div class="stock-filter-group">
+          <span>国家 / 市场</span>
+          <div class="seg" id="countryFilter">
+            <button class="active" data-country="all">全部</button>
+            <button data-country="CN">国内公司</button>
+            <button data-country="US">美国</button>
+            <button data-country="JP">日本</button>
+            <button data-country="KR">韩国</button>
+            <button data-country="EU">欧洲</button>
+          </div>
+        </div>
+        <div class="stock-filter-group">
+          <span>细分行业</span>
+          <div class="seg" id="stockSectorFilter">
+            <button class="active" data-ssector="all">全部</button>
+            <button data-ssector="semiconductor">半导体</button>
+            <button data-ssector="tech">科技</button>
+            <button data-ssector="internet">互联网</button>
+            <button data-ssector="ai">AI</button>
+            <button data-ssector="etf">ETF</button>
+            <button data-ssector="ev">汽车</button>
+            <button data-ssector="finance">金融</button>
+            <button data-ssector="healthcare">医疗</button>
+            <button data-ssector="consumer">消费</button>
+            <button data-ssector="media">传媒</button>
+            <button data-ssector="energy">能源</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="stockSections"></div>
+      <div class="empty" id="stockEmpty" hidden>
+        <div class="empty-ico">◎</div>
+        <p>当前筛选下没有股票标的</p>
+        <span>股票代币/股票永续只在数据源提供时显示</span>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-market">
+      <div class="panel-head">
+        <div><h2>全市场行情</h2><p>OKX 全部 USDT 现货 + USDT 永续（含股票代币/股票永续）。点击任意标的需要时可按需计算 K 线、信号和交易计划。</p></div>
+        <span class="tag-note" id="marketSummary">正在加载…</span>
+      </div>
+      <div class="market-toolbar">
+        <div class="search">
+          <span class="search-ico">⌕</span>
+          <input id="marketSearch" type="text" placeholder="搜索全部标的，如 NVDA、SAMSUNG、AKE" autocomplete="off">
+        </div>
+        <div class="seg" id="marketKind">
+          <button class="active" data-mkind="all">全部</button>
+          <button data-mkind="stock">股票</button>
+          <button data-mkind="crypto">币种</button>
+          <button data-mkind="cn">国内公司</button>
+        </div>
+        <select id="marketSort" class="select" title="排序">
+          <option value="vol">成交额</option>
+          <option value="chg">24h 涨跌</option>
+          <option value="score">信号强度</option>
+          <option value="symbol">代码</option>
+        </select>
+      </div>
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="signal-table market-table">
+            <thead>
+              <tr>
+                <th class="col-symbol">标的</th>
+                <th class="col-type">类型</th>
+                <th class="col-mkt">市场</th>
+                <th class="col-price">现价</th>
+                <th class="col-pct">24h</th>
+                <th class="col-mvol">24h 成交额</th>
+                <th class="col-sig">状态</th>
+                <th class="col-plan">计划</th>
+                <th class="col-score">强度</th>
+              </tr>
+            </thead>
+            <tbody id="marketBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="pager" id="marketPager"></div>
+      <div class="empty" id="marketEmpty" hidden>
+        <div class="empty-ico">⌕</div>
+        <p>没有匹配的标的</p>
+        <span>换个代码或公司名试试</span>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-plans">
+      <div class="panel-head">
+        <div><h2>交易计划</h2><p>把方向信号翻译成可执行的入场区间、止损、止盈和仓位。点位是结构推演，不是保证成交价。</p></div>
+        <div class="plan-config" id="planConfig">账户 $10,000 · 单笔风险 1.0% · 杠杆 1x</div>
+      </div>
+      <div class="plan-toolbar">
+        <div class="seg" id="planFilter">
+          <button class="active" data-pf="all">全部</button>
+          <button data-pf="long">做多</button>
+          <button data-pf="short">做空</button>
+          <button data-pf="wait">观望</button>
+        </div>
+        <span class="tag-note">按信号强度 / 盈亏比排序 · 仅供参考，不构成投资建议</span>
+      </div>
+      <div class="plan-grid" id="planGrid"></div>
+      <div class="empty" id="planEmpty" hidden>
+        <div class="empty-ico">◎</div>
+        <p>暂时没有可执行计划</p>
+        <span>震荡行情里“等待”本身就是一种计划；等信号触发后再看</span>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-perf">
+      <div class="panel-head">
+        <div><h2>信号验证</h2><p>前向记录每一个拉升/下砸信号，1 小时 / 2 小时后回填实际走势，用真实结果校准「强度」。样本会持续积累。</p></div>
+        <span class="tag-note" id="perfSummary">加载中…</span>
+      </div>
+      <div class="perf-cards">
+        <div class="perf-card"><span>总信号</span><b id="perfTotal">—</b></div>
+        <div class="perf-card"><span>已结算</span><b id="perfResolved">—</b></div>
+        <div class="perf-card"><span>胜率</span><b id="perfWinRate">—</b></div>
+        <div class="perf-card"><span>平均 2h 收益</span><b id="perfAvg">—</b></div>
+        <div class="perf-card"><span>盈亏因子 R</span><b id="perfPf">—</b></div>
+        <div class="perf-card"><span>进行中</span><b id="perfOpen">—</b></div>
+      </div>
+      <div class="perf-grid">
+        <div class="panel">
+          <h3>按信号强度</h3>
+          <div id="perfScore"></div>
+        </div>
+        <div class="panel">
+          <h3>按方向</h3>
+          <div id="perfDirection"></div>
+        </div>
+        <div class="panel">
+          <h3>按板块</h3>
+          <div id="perfSector"></div>
+        </div>
+        <div class="panel">
+          <h3>按市值层级</h3>
+          <div id="perfTier"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>最近结算</h3>
+        <div id="perfRecent" class="perf-recent"></div>
+      </div>
+      <div class="empty" id="perfEmpty" hidden>
+        <div class="empty-ico">◎</div>
+        <p>还没有足够的验证样本</p>
+        <span>信号会自动记录，约 1–2 小时后开始结算；保持程序运行即可积累。R = 以止损距离为 1 的风险单位。</span>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-alerts">
+      <div class="panel-head">
+        <div><h2>突发异动</h2><p>基于全市场 ticker 的 1m / 5m / 15m 放量脉冲，追的是“正在发生”的行情。</p></div>
+        <div class="seg" id="alertFilter">
+          <button class="active" data-af="all">全部</button>
+          <button data-af="up">拉升</button>
+          <button data-af="down">下砸</button>
+        </div>
+      </div>
+      <div class="alert-list" id="alertList"></div>
+      <div class="empty" id="alertEmpty" hidden>
+        <div class="empty-ico">◎</div>
+        <p>暂时没有放量异动</p>
+        <span>扫描器每 20 秒刷新一次全市场报价</span>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-events">
+      <div class="panel-head">
+        <div><h2>今日异动回顾</h2><p>过去 24 小时监控池内最大的单根 5m 脉冲，用来复盘 IRYS 式急拉、AKE 式跳水。</p></div>
+        <span class="tag-note">5m K 线 · 成交额过滤</span>
+      </div>
+      <div class="events-grid">
+        <div class="panel">
+          <div class="panel-title"><span class="dot up"></span>拉升榜</div>
+          <div id="eventsUp"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title"><span class="dot down"></span>下砸榜</div>
+          <div id="eventsDown"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-sectors">
+      <div class="panel-head">
+        <div><h2>板块分布</h2><p>按叙事类型聚合监控池，观察资金在哪个板块集中，以及板块内部的多空分歧。</p></div>
+        <span class="tag-note">类型为人工维护 + 规则补充</span>
+      </div>
+      <div class="sector-bars" id="sectorBars"></div>
+      <div class="sector-grid" id="sectorGrid"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-help">
+      <div class="help-grid">
+        <article class="panel help-card">
+          <h3>模型在盯什么</h3>
+          <ul>
+            <li><b>短线动量：</b>5m / 15m / 30m / 1h 收益率，捕捉加速度。</li>
+            <li><b>量能异常：</b>最近 15 分钟成交量相对过去 100 分钟的倍数，以及 Z-Score。</li>
+            <li><b>结构突破：</b>是否突破 / 跌破 20 周期高低点，距离前高前低的位置。</li>
+            <li><b>趋势与动能：</b>EMA9/21/50 排列、MACD 柱体方向、RSI 区间。</li>
+            <li><b>盘口与相对强度：</b>主动买卖盘、买卖价差、相对 BTC 的超额收益。</li>
+            <li><b>背景风险：</b>上市天数、24h 涨跌幅、流动性、布林带收口。</li>
+          </ul>
+        </article>
+        <article class="panel help-card">
+          <h3>类型怎么分</h3>
+          <p>每个币会得到三层标签：</p>
+          <ul>
+            <li><b>叙事类型：</b>主流币、公链 L1、Layer2、DeFi、Meme、AI、GameFi、DePIN、RWA、平台币、支付/隐私、预言机/跨链、模块化、代币化股票、中国公司币、山寨/其他。</li>
+            <li><b>公司归属：</b>股票先分国内 / 海外，再标中国、中国香港、中国台湾、美国、日本、韩国、欧洲；有明确中国公司/团队关联的代币标为「中国公司」，不放入山寨。</li>
+            <li><b>市值层级：</b>大盘 / 中盘 / 小盘 / 微盘，优先用 CoinLore 市值排名，缺失时用 24h 成交额近似。</li>
+            <li><b>风险标签：</b>新币（&lt;30 天）、次新、高波动、低流动性、超跌、今日强势/弱势。</li>
+          </ul>
+          <p class="muted">覆盖 300+ 主流符号；未收录、且没有明确公司/团队归属的小币才会归入“山寨/其他”，仍会按流动性和波动率打标签。</p>
+        </article>
+        <article class="panel help-card">
+          <h3>数据源与 OKX</h3>
+          <p>程序按 <b>OKX → Gate.io → Binance Vision</b> 的顺序自动探测。OKX 原生模式需要网络能直连 <code>www.okx.com</code>；如果所在网络阻断，会自动切换 Gate.io，币种与 OKX 高度重合（AKE、IRYS 等均可覆盖）。当前 OKX 原生模式同时覆盖 <b>USDT 现货 + USDT 永续合约</b>，AKE 只在 OKX 永续上市，也会被纳入监控。</p>
+          <p>如果有代理，在设置里填 <code>http://127.0.0.1:7890</code> 并重启，即可优先接入 OKX 原生行情。</p>
+          <p class="muted">当前版本不接私钥、不下单，只读公开行情。</p>
+        </article>
+        <article class="panel help-card warn-card">
+          <h3>风险声明</h3>
+          <p>这是统计与规则化的<b>概率预警</b>，不是预测水晶球，也不是投资建议。加密市场 1–2 小时级别噪音极大，任何信号都可能失效。</p>
+          <ul>
+            <li>务必设置止损，单笔风险建议不超过总资金的 1–2%。</li>
+            <li>低流动性、微盘、新币的插针与滑点风险极高。</li>
+            <li>“超跌反抽”和“超买回落”会让追单胜率显著下降。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>OKX 链币雷达 v1.0.0</span>
+  <span id="footerSource">数据源：—</span>
+  <span class="footer-warn">仅作研究，不构成投资建议</span>
+</footer>
+
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-top">
+    <span class="drawer-kicker">SIGNAL DETAIL</span>
+    <button class="icon-btn" id="drawerClose" title="关闭">✕</button>
+  </div>
+  <div class="drawer-content" id="drawerContent"></div>
+</aside>
+
+<div class="modal-mask" id="settingsMask">
+  <div class="modal">
+    <div class="modal-head">
+      <div><h2>设置</h2><p>修改后立即保存；数据源 / 代理需重启程序生效。</p></div>
+      <button class="icon-btn" id="settingsClose" title="关闭">✕</button>
+    </div>
+    <form id="settingsForm">
+      <div class="field-row">
+        <label>数据源
+          <select name="source">
+            <option value="auto">自动（OKX → Gate → Binance）</option>
+            <option value="okx">OKX 原生</option>
+            <option value="gate">Gate.io</option>
+            <option value="binance">Binance Vision</option>
+          </select>
+        </label>
+        <label>HTTP 代理
+          <input name="proxy" placeholder="http://127.0.0.1:7890">
+        </label>
+      </div>
+      <p class="field-hint">OKX 公开行情不需要 API Key；本程序不保存任何 API Key / Secret，也不下单。若以后要看账户持仓，再单独加只读密钥。</p>
+      <div class="field-row">
+        <label>最小 24h 成交额（USDT）
+          <input name="min_quote_volume" type="number" min="0" step="10000">
+        </label>
+        <label>每轮扫描币种数
+          <input name="max_pairs" type="number" min="20" max="1000" step="10">
+        </label>
+      </div>
+      <p class="field-hint">最小成交额设为 <b>0</b>、扫描数设为 <b>1000</b> 时，覆盖数据源返回的全部 USDT 现货 + 永续（剔除稳定币/杠杆代币）。全量扫描更慢，建议扫描间隔 120 秒以上。</p>
+      <div class="field-row">
+        <label>扫描间隔（秒）
+          <input name="scan_interval" type="number" min="30" max="600" step="5">
+        </label>
+        <label>信号阈值
+          <input name="signal_threshold" type="number" min="40" max="90" step="1">
+        </label>
+      </div>
+      <div class="field-row">
+        <label>异动幅度阈值（%）
+          <input name="alert_move_5m" type="number" min="0.5" max="20" step="0.5">
+        </label>
+        <label>异动量能倍数
+          <input name="alert_vol_mult" type="number" min="1" max="30" step="0.5">
+        </label>
+      </div>
+      <div class="field-row three">
+        <label>账户资金（USDT）
+          <input name="account_equity" type="number" min="0" step="100">
+        </label>
+        <label>单笔风险（%）
+          <input name="risk_pct" type="number" min="0.1" max="5" step="0.1">
+        </label>
+        <label>永续杠杆（x）
+          <input name="leverage" type="number" min="1" max="20" step="1">
+        </label>
+      </div>
+      <p class="field-hint">仓位 = 账户资金 × 单笔风险% ÷ 止损距离；杠杆只影响保证金与名义仓位上限。现货杠杆按 1x 计算。</p>
+      <label class="check-line"><input name="sound" type="checkbox"> 新异动时播放提示音</label>
+      <div class="modal-actions">
+        <span id="settingsHint" class="muted"></span>
+        <button type="button" class="btn ghost" id="settingsCancel">取消</button>
+        <button type="submit" class="btn primary">保存设置</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
