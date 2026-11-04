@@ -87,9 +87,14 @@ class RadarEngine:
         self._last_failover = 0.0
         self._hist_since = time.time()
 
+        # user price alerts
+        self.price_alerts: dict[int, dict] = {}
+        self.price_events: deque = deque(maxlen=50)
+
         self._init_db()
         self._load_recent_alerts()
         self._load_open_events()
+        self._load_price_alerts()
 
     # ---------------------------------------------------------------- db
     def _init_db(self) -> None:
@@ -126,6 +131,18 @@ class RadarEngine:
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_events_status ON signal_events(status, first_ts)"
         )
+        self.db.execute(
+            """CREATE TABLE IF NOT EXISTS price_alerts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol TEXT NOT NULL, base TEXT, target REAL NOT NULL,
+                condition TEXT NOT NULL, note TEXT,
+                created_ts INTEGER, triggered_ts INTEGER,
+                triggered_price REAL, active INTEGER DEFAULT 1
+            )"""
+        )
+        self.db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_price_alerts_active ON price_alerts(active, triggered_ts)"
+        )
         self.db.commit()
 
     def _load_open_events(self) -> None:
@@ -141,6 +158,39 @@ class RadarEngine:
                 int(last_ts or 0),
                 float(max_score or 0),
             )
+
+    def _load_price_alerts(self) -> None:
+        try:
+            rows = self.db.execute(
+                "SELECT * FROM price_alerts ORDER BY created_ts DESC LIMIT 200"
+            ).fetchall()
+        except Exception:
+            return
+        for row in rows:
+            item = dict(row)
+            item["active"] = bool(item.get("active"))
+            self.price_alerts[int(item["id"])] = item
+        self._refresh_price_events()
+
+    def _refresh_price_events(self) -> None:
+        events = []
+        for item in self.price_alerts.values():
+            if not item.get("triggered_ts"):
+                continue
+            events.append(
+                {
+                    "id": int(item["id"]),
+                    "symbol": item["symbol"],
+                    "base": item.get("base"),
+                    "target": item.get("target"),
+                    "price": item.get("triggered_price"),
+                    "condition": item.get("condition"),
+                    "note": item.get("note"),
+                    "ts": int(item["triggered_ts"]),
+                }
+            )
+        events.sort(key=lambda x: x["ts"], reverse=True)
+        self.price_events = deque(events[:50], maxlen=50)
 
     def _load_recent_alerts(self) -> None:
         try:
@@ -221,6 +271,7 @@ class RadarEngine:
         threading.Thread(target=self._index_loop, name="index-loop", daemon=True).start()
         threading.Thread(target=self._evaluate_loop, name="eval-loop", daemon=True).start()
         threading.Thread(target=self._health_loop, name="health-loop", daemon=True).start()
+        threading.Thread(target=self._price_alert_loop, name="price-alert-loop", daemon=True).start()
         log.info("engine started")
 
     def stop(self) -> None:
@@ -508,6 +559,213 @@ class RadarEngine:
         self._alert_keys[key] = now
         self.alerts.appendleft(item)
         self._insert_alert(item)
+
+    def _price_alert_loop(self) -> None:
+        time.sleep(4)
+        while not self._stop.is_set():
+            try:
+                self._check_price_alerts()
+            except Exception as exc:
+                log.debug("price alert check failed: %s", exc)
+            self._stop.wait(5)
+
+    def _normalize_symbol(self, raw: str) -> str:
+        symbol = str(raw or "").upper().strip().replace("_", "-")
+        if not symbol:
+            raise ValueError("symbol required")
+        with self.lock:
+            if symbol not in self.tickers and symbol not in self.signals and "-" not in symbol:
+                symbol += "-USDT"
+            if symbol not in self.tickers and symbol not in self.signals:
+                raise ValueError(f"未找到标的 {symbol}")
+        return symbol
+
+    def _price_alert_view(self, item: dict) -> dict:
+        ticker = self.tickers.get(item.get("symbol"), {})
+        current = float(ticker.get("last") or 0)
+        target = float(item.get("target") or 0)
+        triggered_ts = item.get("triggered_ts")
+        if triggered_ts:
+            status = "triggered"
+            status_label = "已触发"
+        elif not item.get("active"):
+            status = "paused"
+            status_label = "已暂停"
+        else:
+            status = "active"
+            status_label = "监控中"
+        distance_pct = ((target / current - 1.0) * 100.0) if current > 0 else None
+        condition = item.get("condition")
+        return {
+            "id": int(item["id"]),
+            "symbol": item.get("symbol"),
+            "base": item.get("base"),
+            "target": target,
+            "condition": condition,
+            "condition_label": "突破/到达上方" if condition == "above" else "跌破/到达下方",
+            "note": item.get("note") or "",
+            "created_ts": int(item.get("created_ts") or 0),
+            "triggered_ts": int(triggered_ts) if triggered_ts else None,
+            "triggered_price": item.get("triggered_price"),
+            "active": bool(item.get("active")),
+            "status": status,
+            "status_label": status_label,
+            "current": current or None,
+            "distance_pct": round(distance_pct, 3) if distance_pct is not None else None,
+            "market_label": "永续" if (ticker.get("market") or "spot") == "swap" else "现货",
+        }
+
+    def price_alerts_view(self) -> list[dict]:
+        with self.lock:
+            items = [self._price_alert_view(x) for x in self.price_alerts.values()]
+        items.sort(key=lambda x: (0 if x["status"] == "triggered" else 1, -(x["created_ts"] or 0)))
+        return items
+
+    def add_price_alert(self, raw_symbol: str, target, condition: str, note: str = "") -> dict:
+        try:
+            target = float(target)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "目标价必须是数字"}
+        if target <= 0:
+            return {"ok": False, "error": "目标价必须大于 0"}
+        condition = str(condition or "").lower()
+        if condition not in ("above", "below"):
+            return {"ok": False, "error": "condition 必须是 above 或 below"}
+        try:
+            symbol = self._normalize_symbol(raw_symbol)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        with self.lock:
+            for existing in self.price_alerts.values():
+                if (
+                    existing.get("symbol") == symbol
+                    and existing.get("condition") == condition
+                    and not existing.get("triggered_ts")
+                    and existing.get("active")
+                    and abs(float(existing.get("target") or 0) - target) < 1e-12
+                ):
+                    return {"ok": False, "error": "已存在相同目标价的提醒"}
+            ticker = self.tickers.get(symbol, {})
+            base = ticker.get("base") or symbol.split("-")[0]
+            now = int(time.time())
+            with self._db_lock:
+                cur = self.db.execute(
+                    """INSERT INTO price_alerts(symbol, base, target, condition, note, created_ts, active)
+                       VALUES(?,?,?,?,?,?,1)""",
+                    (symbol, base, target, condition, str(note or "")[:160], now),
+                )
+                self.db.commit()
+                alert_id = int(cur.lastrowid)
+            item = {
+                "id": alert_id,
+                "symbol": symbol,
+                "base": base,
+                "target": target,
+                "condition": condition,
+                "note": str(note or "")[:160],
+                "created_ts": now,
+                "triggered_ts": None,
+                "triggered_price": None,
+                "active": True,
+            }
+            self.price_alerts[alert_id] = item
+            return {"ok": True, "alert": self._price_alert_view(item)}
+
+    def delete_price_alert(self, alert_id: int) -> dict:
+        with self.lock:
+            self.price_alerts.pop(int(alert_id), None)
+            self.price_events = deque(
+                (e for e in self.price_events if int(e.get("id", -1)) != int(alert_id)),
+                maxlen=50,
+            )
+        with self._db_lock:
+            self.db.execute("DELETE FROM price_alerts WHERE id=?", (int(alert_id),))
+            self.db.commit()
+        return {"ok": True}
+
+    def reset_price_alert(self, alert_id: int) -> dict:
+        with self.lock:
+            item = self.price_alerts.get(int(alert_id))
+            if not item:
+                return {"ok": False, "error": "提醒不存在"}
+            item["active"] = True
+            item["triggered_ts"] = None
+            item["triggered_price"] = None
+            with self._db_lock:
+                self.db.execute(
+                    "UPDATE price_alerts SET active=1, triggered_ts=NULL, triggered_price=NULL WHERE id=?",
+                    (int(alert_id),),
+                )
+                self.db.commit()
+            return {"ok": True, "alert": self._price_alert_view(item)}
+
+    def toggle_price_alert(self, alert_id: int) -> dict:
+        with self.lock:
+            item = self.price_alerts.get(int(alert_id))
+            if not item:
+                return {"ok": False, "error": "提醒不存在"}
+            item["active"] = not bool(item.get("active"))
+            if item["active"]:
+                item["triggered_ts"] = None
+                item["triggered_price"] = None
+            with self._db_lock:
+                self.db.execute(
+                    "UPDATE price_alerts SET active=?, triggered_ts=?, triggered_price=? WHERE id=?",
+                    (
+                        1 if item["active"] else 0,
+                        item.get("triggered_ts"),
+                        item.get("triggered_price"),
+                        int(alert_id),
+                    ),
+                )
+                self.db.commit()
+            return {"ok": True, "alert": self._price_alert_view(item)}
+
+    def _check_price_alerts(self) -> None:
+        with self.lock:
+            pending = [
+                dict(item)
+                for item in self.price_alerts.values()
+                if item.get("active") and not item.get("triggered_ts")
+            ]
+            tickers = {item["symbol"]: self.tickers.get(item["symbol"], {}) for item in pending}
+        for item in pending:
+            ticker = tickers.get(item["symbol"]) or {}
+            price = float(ticker.get("last") or 0)
+            if price <= 0:
+                continue
+            target = float(item.get("target") or 0)
+            hit = (item.get("condition") == "above" and price >= target) or (
+                item.get("condition") == "below" and price <= target
+            )
+            if not hit:
+                continue
+            now = int(time.time())
+            with self.lock:
+                live = self.price_alerts.get(int(item["id"]))
+                if not live or not live.get("active") or live.get("triggered_ts"):
+                    continue
+                live["active"] = False
+                live["triggered_ts"] = now
+                live["triggered_price"] = price
+                event = {
+                    "id": int(item["id"]),
+                    "symbol": item["symbol"],
+                    "base": item.get("base"),
+                    "target": target,
+                    "price": price,
+                    "condition": item.get("condition"),
+                    "note": item.get("note") or "",
+                    "ts": now,
+                }
+                self.price_events.appendleft(event)
+            with self._db_lock:
+                self.db.execute(
+                    "UPDATE price_alerts SET active=0, triggered_ts=?, triggered_price=? WHERE id=?",
+                    (now, price, int(item["id"])),
+                )
+                self.db.commit()
+            log.info("price alert triggered: %s %s target=%s price=%s", item["symbol"], item["condition"], target, price)
 
     def _compute_breadth(self) -> None:
         up = down = flat = 0
@@ -1283,6 +1541,7 @@ class RadarEngine:
                 "signals": len(self.signals),
                 "tickers": len(self.tickers),
                 "missing_signals": missing,
+                "price_alerts": len(self.price_alerts),
                 "alerts": len(self.alerts),
                 "scanning": self.scanning,
                 "last_scan": int(self.last_scan),
@@ -1331,6 +1590,10 @@ class RadarEngine:
             source_health = self.source_health
             failovers = list(self.failover_events)
             hist_since = self._hist_since
+            price_alerts = [
+                self._price_alert_view(item) for item in self.price_alerts.values()
+            ]
+            price_alert_events = list(self.price_events)
 
         priority = {"pump": 4, "dump": 4, "watch": 2, "neutral": 1}
         signals.sort(key=lambda s: (priority.get(s.get("direction"), 0), s.get("score", 0)), reverse=True)
@@ -1436,6 +1699,8 @@ class RadarEngine:
             },
             "signals": [self._lite_signal(s) for s in signals],
             "alerts": alerts,
+            "price_alerts": price_alerts,
+            "price_alert_events": price_alert_events,
             "day_events": day_events,
             "sectors": sector_list,
             "indices": indices,

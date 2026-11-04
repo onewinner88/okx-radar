@@ -29,6 +29,9 @@
 | GET | `/api/settings` | 读取当前设置 |
 | POST | `/api/settings` | 修改设置 |
 | GET | `/api/coin/{symbol}` | 单个标的详情；未扫描标的按需计算 |
+| GET | `/api/price-alerts` | 价格提醒列表 + 触发事件 |
+| POST | `/api/price-alerts` | 新建价格提醒 |
+| POST | `/api/price-alerts/{delete,reset,toggle}` | 删除 / 重新监控 / 暂停恢复 |
 | GET | `/api/alerts` | 最近告警 |
 | GET | `/api/sectors` | 板块聚合 |
 | POST | `/api/refresh` | 立即触发一次扫描 |
@@ -78,6 +81,8 @@
     }
   ],
   "alerts": [],
+  "price_alerts": [],
+  "price_alert_events": [],
   "sectors": [],
   "indices": [],
   "counts": {},
@@ -249,6 +254,57 @@ curl "http://127.0.0.1:8770/api/market?kind=cn&page=1&size=10"
 - **K 线拉取失败但 ticker 存在时仍返回 HTTP 200**：`chart.candles=[]`、`message` 说明原因、`quote` 给出最新报价；
 - 标的完全不存在时返回 404；
 - 支持 `BTC` 简写，会自动补 `-USDT`。
+
+## 7.1 价格提醒
+
+### `GET /api/price-alerts`
+
+```json
+{
+  "alerts": [
+    {
+      "id": 4,
+      "symbol": "TSM-USDT",
+      "base": "TSM",
+      "target": 433.48,
+      "condition": "above",
+      "condition_label": "突破/到达上方",
+      "note": "突破前高观察",
+      "created_ts": 1793798600,
+      "triggered_ts": null,
+      "triggered_price": null,
+      "active": true,
+      "status": "active",
+      "status_label": "监控中",
+      "current": 401.4,
+      "distance_pct": 7.99,
+      "market_label": "永续"
+    }
+  ],
+  "events": []
+}
+```
+
+### `POST /api/price-alerts`
+
+```json
+{ "symbol": "TSM-USDT", "target": 433.48, "condition": "above", "note": "突破前高观察" }
+```
+
+- `condition`：`above`（价格 ≥ 目标）或 `below`（价格 ≤ 目标）；
+- 后台每 5 秒检查一次；
+- 触发后 `active=0`、`triggered_ts/triggered_price` 写入，并出现在 `events`；
+- 同一个标的 + 条件 + 目标价的未触发提醒不允许重复创建。
+
+### `POST /api/price-alerts/delete|reset|toggle`
+
+```json
+{ "id": 4 }
+```
+
+- `delete`：删除提醒；
+- `reset`：重新监控（清除触发状态）；
+- `toggle`：暂停 / 恢复。
 
 ## 8. `GET /api/settings` / `POST /api/settings`
 

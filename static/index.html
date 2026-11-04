@@ -114,6 +114,7 @@
       <button class="tab" data-tab="market">全市场</button>
       <button class="tab" data-tab="plans">交易计划</button>
       <button class="tab" data-tab="perf">信号验证</button>
+      <button class="tab" data-tab="price">价格提醒<span class="tab-badge" id="priceBadge">0</span></button>
       <button class="tab" data-tab="alerts">突发异动<span class="tab-badge" id="alertBadge">0</span></button>
       <button class="tab" data-tab="events">今日异动</button>
       <button class="tab" data-tab="sectors">板块分布</button>
@@ -375,6 +376,23 @@
       </div>
     </section>
 
+    <section class="tab-panel" id="tab-price">
+      <div class="panel-head">
+        <div><h2>价格提醒</h2><p>在任意币种或股票上标记目标价：到达上方 / 跌破下方时提醒。提醒由本地后台每 5 秒检查一次，重启后仍保留。</p></div>
+        <div class="price-head-actions">
+          <button class="btn ghost" id="priceNotifyBtn" type="button">开启桌面通知</button>
+          <button class="btn primary" id="priceCreateBtn" type="button">+ 新建提醒</button>
+        </div>
+      </div>
+      <div class="price-summary" id="priceSummary">正在加载…</div>
+      <div class="price-alert-list" id="priceList"></div>
+      <div class="empty" id="priceEmpty" hidden>
+        <div class="empty-ico">◉</div>
+        <p>还没有价格提醒</p>
+        <span>打开任意币种详情，点「标记价格」，或点右上角「新建提醒」</span>
+      </div>
+    </section>
+
     <section class="tab-panel" id="tab-alerts">
       <div class="panel-head">
         <div><h2>突发异动</h2><p>基于全市场 ticker 的 1m / 5m / 15m 放量脉冲，追的是“正在发生”的行情。</p></div>
@@ -547,6 +565,42 @@
         <span id="settingsHint" class="muted"></span>
         <button type="button" class="btn ghost" id="settingsCancel">取消</button>
         <button type="submit" class="btn primary">保存设置</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-mask" id="priceMask">
+  <div class="modal price-modal">
+    <div class="modal-head">
+      <div><h2>新建价格提醒</h2><p>到达目标价时在页面、声音和桌面通知中提醒。</p></div>
+      <button class="icon-btn" id="priceModalClose" title="关闭">✕</button>
+    </div>
+    <form id="priceForm">
+      <div class="field-row">
+        <label>标的
+          <input id="priceSymbol" name="symbol" type="text" placeholder="例如 BTC-USDT / TSM-USDT" autocomplete="off" required>
+        </label>
+        <label>目标价（USDT）
+          <input id="priceTarget" name="target" type="number" min="0" step="any" required>
+        </label>
+      </div>
+      <div class="price-current-line">当前价：<b id="priceCurrent">—</b><span id="priceDistance"></span></div>
+      <div class="field-row">
+        <label>触发条件
+          <select id="priceCondition" name="condition">
+            <option value="above">突破 / 到达上方</option>
+            <option value="below">跌破 / 到达下方</option>
+          </select>
+        </label>
+        <label>备注（可选）
+          <input id="priceNote" name="note" type="text" maxlength="160" placeholder="例如：突破前高后再看">
+        </label>
+      </div>
+      <div class="modal-actions">
+        <span id="priceHint" class="muted"></span>
+        <button type="button" class="btn ghost" id="priceCancel">取消</button>
+        <button type="submit" class="btn primary" id="priceSubmit">添加提醒</button>
       </div>
     </form>
   </div>

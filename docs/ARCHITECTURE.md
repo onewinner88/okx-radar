@@ -75,6 +75,7 @@ flowchart LR
 | index-loop | 60s | 中美日韩指数 |
 | eval-loop | 60s | 回填 1h/2h 信号结果 |
 | health-loop | 30s | ticker 延迟监控、自动切换数据源 |
+| price-alert-loop | 5s | 检查用户标记的目标价，触发提醒 |
 
 扫描内部使用 `ThreadPoolExecutor(max_workers=14)` 并发请求 K 线；HTTP 层使用 keep-alive 连接池和最小请求间隔，降低 TLS 握手和限频成本。
 
@@ -199,6 +200,21 @@ regime: 市场状态
 - R = 以止损距离为 1 的风险单位；
 - 按强度、方向、板块、市值层级分组。
 
+### 8.4 价格提醒
+
+用户通过详情抽屉或「价格提醒」页创建：
+
+```text
+symbol + target + condition(above/below) + note
+```
+
+- `price-alert-loop` 每 5 秒遍历 active 且未触发的提醒；
+- 用当前 ticker `last` 判断 `above: price >= target` / `below: price <= target`；
+- 触发后写 `triggered_ts/triggered_price`，`active=0`，加入 `price_events`；
+- 重置后重新 armed，暂停/恢复只改 `active`；
+- 前端轮询 `/api/state`，对比 `price_alert_events` 的 `id:ts`，新事件才弹 Toast / Notification；
+- 首次页面加载会把已有事件标记为已读，避免重复弹旧提醒。
+
 ## 9. 数据库
 
 SQLite 文件：`data/radar.db`，WAL 模式。
@@ -211,6 +227,10 @@ signal_events(
   entry, stop, tp1, tp2, score, max_score,
   sector, tier, market, plan_action, status,
   ret_1h, ret_2h, mfe, mae, hit_tp, hit_stop, resolved_ts, detail
+)
+price_alerts(
+  id, symbol, base, target, condition, note,
+  created_ts, triggered_ts, triggered_price, active
 )
 ```
 

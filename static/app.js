@@ -64,6 +64,10 @@
     perfData: null,
     perfFetching: false,
     lastPerfFetch: 0,
+    priceAlerts: [],
+    priceEvents: [],
+    seenPriceEvents: new Set(),
+    priceInitialized: false,
     sound: localStorage.getItem('radar_sound') === '1',
     lastAlertId: 0,
     nextScanAt: 0,
@@ -108,7 +112,7 @@
     const params = new URLSearchParams(location.search);
     const deep = params.get('symbol');
     const tab = params.get('tab');
-    if (tab && ['radar', 'stocks', 'market', 'plans', 'perf', 'alerts', 'events', 'sectors', 'help'].includes(tab)) setTab(tab);
+    if (tab && ['radar', 'stocks', 'market', 'plans', 'perf', 'price', 'alerts', 'events', 'sectors', 'help'].includes(tab)) setTab(tab);
     if (params.get('settings') === '1') setTimeout(openSettings, 500);
     if (params.get('themepop') === '1') setTimeout(() => els.themePop.classList.add('show'), 600);
     if (params.get('majors') === '1') setTimeout(() => {
@@ -116,6 +120,7 @@
       els.btcToggle.setAttribute('aria-expanded', 'true');
     }, 700);
     if (deep) setTimeout(() => openDrawer(deep.toUpperCase()), 700);
+    if (params.get('price')) setTimeout(() => openPriceModal(params.get('price'), 0), 700);
   }
 
   function cacheEls() {
@@ -194,6 +199,24 @@
     els.perfTier = $('#perfTier');
     els.perfRecent = $('#perfRecent');
     els.perfEmpty = $('#perfEmpty');
+    els.priceBadge = $('#priceBadge');
+    els.priceSummary = $('#priceSummary');
+    els.priceList = $('#priceList');
+    els.priceEmpty = $('#priceEmpty');
+    els.priceCreateBtn = $('#priceCreateBtn');
+    els.priceNotifyBtn = $('#priceNotifyBtn');
+    els.priceMask = $('#priceMask');
+    els.priceForm = $('#priceForm');
+    els.priceSymbol = $('#priceSymbol');
+    els.priceTarget = $('#priceTarget');
+    els.priceCondition = $('#priceCondition');
+    els.priceNote = $('#priceNote');
+    els.priceHint = $('#priceHint');
+    els.priceCurrent = $('#priceCurrent');
+    els.priceDistance = $('#priceDistance');
+    els.priceModalClose = $('#priceModalClose');
+    els.priceCancel = $('#priceCancel');
+    els.priceSubmit = $('#priceSubmit');
     els.themeBtn = $('#themeBtn');
     els.themePop = $('#themePop');
     els.themeSwatches = $('#themeSwatches');
@@ -234,6 +257,22 @@
     els.majorDropGrid.addEventListener('click', (e) => {
       const card = e.target.closest('[data-symbol]');
       if (card) openDrawer(card.dataset.symbol);
+    });
+    els.priceCreateBtn.addEventListener('click', () => openPriceModal('', 0));
+    els.priceNotifyBtn.addEventListener('click', requestNotifyPermission);
+    els.priceModalClose.addEventListener('click', closePriceModal);
+    els.priceCancel.addEventListener('click', closePriceModal);
+    els.priceMask.addEventListener('click', (e) => {
+      if (e.target === els.priceMask) closePriceModal();
+    });
+    els.priceForm.addEventListener('submit', submitPriceAlert);
+    els.priceSymbol.addEventListener('input', updatePriceModalMeta);
+    els.priceTarget.addEventListener('input', updatePriceModalMeta);
+    els.priceList.addEventListener('click', onPriceListClick);
+    els.drawerContent.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-price-alert]');
+      if (!btn) return;
+      openPriceModal(btn.dataset.priceAlert, Number(btn.dataset.priceCurrent || 0));
     });
     $('#tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
@@ -448,6 +487,10 @@
     renderAlerts();
     renderEvents(data.day_events || {});
     renderSectors(data.sectors || []);
+    state.priceAlerts = data.price_alerts || [];
+    state.priceEvents = data.price_alert_events || [];
+    renderPriceAlerts();
+    checkPriceEvents(state.priceEvents);
     renderBadge(meta);
     renderScan(meta);
     checkNewAlerts(data.alerts || []);
@@ -862,6 +905,230 @@
     }).join('');
     if (els.majorVolGrid) els.majorVolGrid.innerHTML = cards;
     if (els.majorDropGrid) els.majorDropGrid.innerHTML = cards;
+  }
+
+  function normalizePriceSymbol(raw) {
+    let s = String(raw || '').trim().toUpperCase().replace(/_/g, '-');
+    if (!s) return '';
+    if (!s.includes('-')) s += '-USDT';
+    return s;
+  }
+
+  function findPriceSignal(symbol) {
+    const signals = (state.data && state.data.signals) || [];
+    const norm = normalizePriceSymbol(symbol);
+    return signals.find((s) => s.symbol === norm)
+      || signals.find((s) => s.base === String(symbol || '').toUpperCase())
+      || null;
+  }
+
+  function updatePriceModalMeta() {
+    if (!els.priceCurrent) return;
+    const info = findPriceSignal(els.priceSymbol.value);
+    const current = info ? Number(info.price || 0) : 0;
+    els.priceCurrent.textContent = current > 0 ? fmtPrice(current) : '—';
+    els.priceTarget.placeholder = current > 0 ? `当前 ${fmtPrice(current)}` : '输入目标价';
+    const target = Number(els.priceTarget.value || 0);
+    if (current > 0 && target > 0) {
+      const dist = (target / current - 1) * 100;
+      els.priceDistance.textContent = `距目标 ${fmtPct(dist)}`;
+      els.priceDistance.className = dist >= 0 ? 'up' : 'down';
+    } else {
+      els.priceDistance.textContent = '';
+      els.priceDistance.className = '';
+    }
+  }
+
+  function openPriceModal(symbol, current) {
+    els.priceForm.reset();
+    els.priceSymbol.value = symbol || '';
+    els.priceTarget.value = '';
+    els.priceCondition.value = 'above';
+    els.priceNote.value = '';
+    els.priceHint.textContent = '';
+    els.priceMask.classList.add('show');
+    updatePriceModalMeta();
+    setTimeout(() => {
+      if (!symbol) els.priceSymbol.focus();
+      else els.priceTarget.focus();
+    }, 80);
+  }
+
+  function closePriceModal() {
+    els.priceMask.classList.remove('show');
+    els.priceHint.textContent = '';
+  }
+
+  async function requestNotifyPermission() {
+    if (!('Notification' in window)) {
+      toast('当前浏览器不支持桌面通知，仍会使用页面提示音');
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      updateNotifyButton();
+      toast('桌面通知已开启');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      updateNotifyButton();
+      toast('桌面通知已被浏览器拒绝，请在站点权限中重新允许');
+      return;
+    }
+    try {
+      await Notification.requestPermission();
+    } catch (_) {}
+    updateNotifyButton();
+    toast(Notification.permission === 'granted' ? '桌面通知已开启' : '未开启桌面通知，将只显示页内提醒');
+  }
+
+  function updateNotifyButton() {
+    if (!els.priceNotifyBtn) return;
+    const supported = 'Notification' in window;
+    if (!supported) {
+      els.priceNotifyBtn.textContent = '不支持桌面通知';
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      els.priceNotifyBtn.textContent = '桌面通知已开启';
+      els.priceNotifyBtn.classList.add('ok');
+    } else {
+      els.priceNotifyBtn.textContent = '开启桌面通知';
+      els.priceNotifyBtn.classList.remove('ok');
+    }
+  }
+
+  async function submitPriceAlert(e) {
+    e.preventDefault();
+    const symbol = els.priceSymbol.value.trim();
+    const target = Number(els.priceTarget.value);
+    const condition = els.priceCondition.value;
+    const note = els.priceNote.value.trim();
+    if (!symbol || !target || target <= 0) {
+      els.priceHint.textContent = '请填写标的和有效目标价';
+      return;
+    }
+    els.priceHint.textContent = '保存中…';
+    els.priceSubmit.disabled = true;
+    try {
+      const res = await fetch('/api/price-alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol, target, condition, note }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || '创建失败');
+      closePriceModal();
+      toast(`已添加提醒：${symbol.toUpperCase()} ${condition === 'above' ? '≥' : '≤'} ${fmtPrice(target)}`);
+      if ('Notification' in window && Notification.permission === 'default') {
+        requestNotifyPermission();
+      }
+      await fetchState();
+    } catch (err) {
+      els.priceHint.textContent = err.message || '创建失败';
+    } finally {
+      els.priceSubmit.disabled = false;
+    }
+  }
+
+  async function onPriceListClick(e) {
+    const btn = e.target.closest('[data-pa-action]');
+    if (!btn) return;
+    const id = Number(btn.dataset.paId);
+    const action = btn.dataset.paAction;
+    if (action === 'delete' && !confirm('删除这条价格提醒？')) return;
+    try {
+      const res = await fetch(`/api/price-alerts/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || '操作失败');
+      await fetchState();
+    } catch (err) {
+      toast(err.message || '操作失败');
+    }
+  }
+
+  function renderPriceAlerts() {
+    if (!els.priceList) return;
+    const alerts = state.priceAlerts || [];
+    const active = alerts.filter((a) => a.status === 'active').length;
+    const triggered = alerts.filter((a) => a.status === 'triggered').length;
+    const paused = alerts.filter((a) => a.status === 'paused').length;
+    const unresolved = active + triggered;
+    els.priceBadge.textContent = unresolved;
+    els.priceBadge.style.display = unresolved ? 'inline-grid' : 'none';
+    els.priceSummary.textContent = `监控中 ${active} · 已触发 ${triggered} · 已暂停 ${paused} · 共 ${alerts.length} 条`;
+    els.priceEmpty.hidden = alerts.length > 0;
+    updateNotifyButton();
+    if (!alerts.length) {
+      els.priceList.innerHTML = '';
+      return;
+    }
+    const sorted = alerts.slice().sort((a, b) => {
+      const rank = { triggered: 0, active: 1, paused: 2 };
+      return (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || Number(b.created_ts || 0) - Number(a.created_ts || 0);
+    });
+    els.priceList.innerHTML = sorted.map((a) => {
+      const isTriggered = a.status === 'triggered';
+      const isPaused = a.status === 'paused';
+      const cls = isTriggered ? 'triggered' : isPaused ? 'paused' : 'active';
+      const cond = a.condition === 'above' ? '≥' : '≤';
+      const current = a.current ? fmtPrice(a.current) : '—';
+      const dist = a.distance_pct == null ? '—' : fmtPct(a.distance_pct);
+      const distCls = a.distance_pct == null ? '' : (Number(a.distance_pct) >= 0 ? 'up' : 'down');
+      const stamp = a.triggered_ts ? `${fmtDateShort(a.triggered_ts)} ${fmtClock(a.triggered_ts)}` : '';
+      const actions = isTriggered
+        ? `<button class="mini-btn" data-pa-action="reset" data-pa-id="${a.id}">重新监控</button>`
+        : isPaused
+          ? `<button class="mini-btn" data-pa-action="toggle" data-pa-id="${a.id}">恢复</button>`
+          : `<button class="mini-btn" data-pa-action="toggle" data-pa-id="${a.id}">暂停</button>`;
+      return `<article class="price-card ${cls}">
+        <div class="price-card-main">
+          <div class="price-card-top">
+            <b>${esc(a.base || a.symbol)}</b><span>${esc(a.symbol)}</span>
+            <span class="price-status ${cls}">${esc(a.status_label)}</span>
+          </div>
+          <div class="price-card-target">${isTriggered ? '已在' : '目标'} <strong>${cond} ${fmtPrice(a.target)}</strong> ${isTriggered ? `触发，成交价 ${fmtPrice(a.triggered_price)}` : ''}</div>
+          <div class="price-card-sub">现价 ${current} · 距目标 <b class="${distCls}">${dist}</b>${stamp ? ` · ${stamp}` : ''}${a.note ? ` · ${esc(a.note)}` : ''}</div>
+        </div>
+        <div class="price-card-actions">
+          ${actions}
+          <button class="mini-btn danger" data-pa-action="delete" data-pa-id="${a.id}">删除</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function checkPriceEvents(events) {
+    if (!state.priceInitialized) {
+      (events || []).forEach((e) => state.seenPriceEvents.add(`${e.id}:${e.ts}`));
+      state.priceInitialized = true;
+      return;
+    }
+    for (const e of events || []) {
+      const key = `${e.id}:${e.ts}`;
+      if (state.seenPriceEvents.has(key)) continue;
+      state.seenPriceEvents.add(key);
+      notifyPriceEvent(e);
+    }
+  }
+
+  function notifyPriceEvent(e) {
+    const side = e.condition === 'above' ? '突破' : '跌破';
+    const msg = `${e.base || e.symbol} ${side} ${fmtPrice(e.target)}，现价 ${fmtPrice(e.price)}`;
+    toast(`🔔 价格提醒：${msg}`);
+    beep();
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const n = new Notification(`价格提醒 · ${e.base || e.symbol}`, {
+          body: `${msg}${e.note ? '\n' + e.note : ''}`,
+          tag: `price-${e.id}`,
+        });
+        setTimeout(() => n.close(), 12000);
+      }
+    } catch (_) {}
   }
 
   function renderAlerts() {
@@ -1516,6 +1783,11 @@
 
       ${planDetailHtml(s)}
 
+      <div class="price-alert-cta">
+        <button class="btn ghost" type="button" data-price-alert="${escAttr(s.symbol)}" data-price-current="${escAttr(s.price)}">◉ 标记价格提醒</button>
+        <span>到达目标价时提醒我，可在「价格提醒」页管理</span>
+      </div>
+
       ${hasChart ? `
       <div class="chart-card">
         <div class="chart-head"><span>5m K 线 · 最近 24 小时</span><div class="legend">${chartLegend}</div></div>
@@ -1940,6 +2212,7 @@
     if (tab === 'market') fetchMarket(state.marketPage || 1);
     if (tab === 'plans') renderPlans();
     if (tab === 'perf') fetchPerformance();
+    if (tab === 'price') renderPriceAlerts();
     if (tab === 'events') renderEvents((state.data && state.data.day_events) || {});
     if (tab === 'sectors') renderSectors((state.data && state.data.sectors) || []);
   }

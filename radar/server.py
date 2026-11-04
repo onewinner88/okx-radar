@@ -115,6 +115,13 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     days = 7
                 self._json(self.engine.performance(days))
+            elif path == "/api/price-alerts":
+                self._json(
+                    {
+                        "alerts": self.engine.price_alerts_view(),
+                        "events": list(self.engine.price_events),
+                    }
+                )
             elif path == "/api/settings":
                 s = self.engine.settings
                 self._json(
@@ -177,6 +184,27 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/refresh":
                 self.engine.refresh()
                 self._json({"ok": True})
+            elif path == "/api/price-alerts":
+                result = self.engine.add_price_alert(
+                    payload.get("symbol"),
+                    payload.get("target"),
+                    payload.get("condition"),
+                    payload.get("note", ""),
+                )
+                self._json(result, 200 if result.get("ok") else 400)
+            elif path in ("/api/price-alerts/delete", "/api/price-alerts/reset", "/api/price-alerts/toggle"):
+                try:
+                    alert_id = int(payload.get("id"))
+                except (TypeError, ValueError):
+                    self._error(400, "invalid alert id")
+                    return
+                if path.endswith("/delete"):
+                    result = self.engine.delete_price_alert(alert_id)
+                elif path.endswith("/reset"):
+                    result = self.engine.reset_price_alert(alert_id)
+                else:
+                    result = self.engine.toggle_price_alert(alert_id)
+                self._json(result, 200 if result.get("ok") else 400)
             elif path == "/api/settings":
                 result = self.engine.update_settings(payload)
                 self._json(result)
