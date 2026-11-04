@@ -812,7 +812,7 @@
     });
     list = list.slice(0, 40);
     const warm = warmup > 0
-      ? `<div class="alert-warmup">异动监控预热中 · 还需约 ${Math.ceil(warmup / 60)} 分钟才有完整 5 分钟对比历史（1 分钟脉冲会更早生效）</div>`
+      ? `<div class="alert-warmup">异动监控预热中 · 还需约 ${Math.ceil(warmup / 60)} 分钟才有完整 5 分钟对比历史</div>`
       : '';
     els.alertEmpty.hidden = list.length > 0 || warmup > 0;
     els.alertList.innerHTML = warm + list.map((a) => {
