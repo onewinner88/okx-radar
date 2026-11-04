@@ -8,6 +8,21 @@ $flag = Join-Path $root "data\stopped.flag"
 Set-Content -LiteralPath $flag -Value "stopped" -Encoding ascii
 
 $stopped = $false
+
+# The PID file can be stale if a second launcher replaced the process.
+# Kill the process that actually owns the dashboard port first.
+$port = 8770
+$urlFile = Join-Path $root "data\desktop_url.txt"
+if (Test-Path $urlFile) {
+    $url = (Get-Content $urlFile -Raw).Trim()
+    if ($url -match ':(\d+)') { $port = [int]$Matches[1] }
+}
+Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+    ForEach-Object {
+        Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+        $stopped = $true
+    }
+
 if (Test-Path $pidFile) {
     $text = (Get-Content $pidFile -Raw).Trim()
     if ($text -match '^\d+$') {
@@ -22,7 +37,11 @@ if (Test-Path $pidFile) {
 
 if (-not $stopped) {
     Get-CimInstance Win32_Process |
-        Where-Object { $_.CommandLine -match 'run\.py' -and $_.CommandLine -match 'okx-radar' } |
+        Where-Object {
+            $_.Name -match '^pythonw?\.exe$' -and
+            $_.CommandLine -match 'run\.py' -and
+            $_.CommandLine -match '--no-browser'
+        } |
         ForEach-Object {
             Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
             $stopped = $true

@@ -239,6 +239,14 @@ signal_events(
 - `/api/coin/BTC` 自动补全为 `BTC-USDT`；
 - JSON 序列化过滤 `NaN/Infinity`，避免浏览器 `JSON.parse` 整页失败。
 
+### 10.2 异动检测
+
+- ticker-loop 每 20 秒为每个非稳定币/非杠杆标的追加一条 `(ts, price, vol24)`；
+- 5m 阈值 2%，1m 阈值 2.5%，5m ≥5% 记为 melt/crash，15m ≥8% 记为大脉冲；
+- 5m 成交额门槛在 `alert_min_vol_5m` 与 `24h 成交额 × 0.5%` 之间取小值，避免小市值永远达不到 5 万；
+- 同一 `(symbol, kind)` 15 分钟去重，重复触发会更新计数并移动到列表顶部；
+- 启动/切换数据源会清空 ticker 历史，需要约 5 分钟暖机，`state.meta.alert_warmup` 暴露剩余秒数。
+
 ## 11. 桌面与恢复
 
 ```text

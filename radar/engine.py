@@ -85,6 +85,7 @@ class RadarEngine:
         self.failover_events: deque = deque(maxlen=10)
         self._source_lock = threading.Lock()
         self._last_failover = 0.0
+        self._hist_since = time.time()
 
         self._init_db()
         self._load_recent_alerts()
@@ -311,6 +312,7 @@ class RadarEngine:
                         )
                         self.tickers = {}
                         self.hist.clear()
+                        self._hist_since = time.time()
                         self.signals = {}
                         self.bars_cache = {}
                         self.btc_bars = []
@@ -332,7 +334,9 @@ class RadarEngine:
             self._record_error(f"数据源异常，自动切换失败（{current}）")
 
     def _update_histories(self, tickers: dict[str, dict]) -> None:
-        threshold = max(50_000.0, float(self.settings.min_quote_volume) * 0.5)
+        # Keep a 1m price/volume history for small coins too; the old 50k
+        # floor silently excluded many low-cap symbols from 异动 detection.
+        threshold = max(1_000.0, float(self.settings.min_quote_volume) * 0.5)
         now = time.time()
         for sym, t in tickers.items():
             if t.get("vol24", 0) < threshold:
@@ -382,6 +386,8 @@ class RadarEngine:
             h = self.hist.get(sym)
             if not h or len(h) < 10:
                 continue
+            if classify.is_stable(str(t.get("base") or "")) or classify.is_leveraged(str(t.get("base") or "")):
+                continue
             price = float(t.get("last") or 0)
             p5 = self._sample(sym, 300)
             if not p5 or p5[0] <= 0:
@@ -389,22 +395,40 @@ class RadarEngine:
             r5 = (price / p5[0] - 1.0) * 100.0
             vol5 = max(h[-1][2] - p5[1], 0.0)
             mult = self._micro(sym).get("vol_mult")
+            p1 = self._sample(sym, 60)
+            r1 = (price / p1[0] - 1.0) * 100.0 if p1 and p1[0] > 0 else 0.0
+            vol1 = max(h[-1][2] - p1[1], 0.0) if p1 else 0.0
             p15 = self._sample(sym, 900)
             r15 = (price / p15[0] - 1.0) * 100.0 if p15 and p15[0] > 0 else 0.0
+            # A fixed 50k 5m-volume floor excludes most small caps. Scale the
+            # floor down for lower-turnover symbols while keeping the config
+            # value as the upper bound for liquid coins.
+            vol24 = float(t.get("vol24") or 0)
+            eff_min = min(min_vol, max(2_000.0, vol24 * 0.005))
 
             kind = None
             note = ""
-            if r5 >= max(move_th, 5.0) and vol5 >= min_vol and (mult is None or mult >= 2.0):
+            if r5 >= max(move_th, 5.0) and vol5 >= eff_min and (mult is None or mult >= 2.0):
                 kind, note = "melt", f"5分钟垂直拉升 +{r5:.1f}%"
-            elif r5 <= -max(move_th, 5.0) and vol5 >= min_vol:
+            elif r5 <= -max(move_th, 5.0) and vol5 >= eff_min:
                 kind, note = "crash", f"5分钟瀑布下砸 {r5:.1f}%"
-            elif r5 >= move_th and vol5 >= min_vol and mult is not None and mult >= mult_th:
-                kind, note = "pump", f"5分钟急拉 +{r5:.1f}%，量能 {mult:.1f}×"
-            elif r5 <= -move_th and vol5 >= min_vol and mult is not None and mult >= mult_th:
-                kind, note = "dump", f"5分钟跳水 {r5:.1f}%，量能 {mult:.1f}×"
-            elif r15 <= -8.0 and vol5 >= min_vol * 1.5 and (mult is None or mult >= 2.0):
+            elif r5 >= move_th and vol5 >= eff_min:
+                if mult is not None and mult >= mult_th:
+                    kind, note = "pump", f"5分钟急拉 +{r5:.1f}%，量能 {mult:.1f}×"
+                else:
+                    kind, note = "pump", (f"5分钟快速拉升 +{r5:.1f}%（量能 {mult:.1f}×）" if mult else f"5分钟快速拉升 +{r5:.1f}%")
+            elif r5 <= -move_th and vol5 >= eff_min:
+                if mult is not None and mult >= mult_th:
+                    kind, note = "dump", f"5分钟跳水 {r5:.1f}%，量能 {mult:.1f}×"
+                else:
+                    kind, note = "dump", (f"5分钟快速下砸 {r5:.1f}%（量能 {mult:.1f}×）" if mult else f"5分钟快速下砸 {r5:.1f}%")
+            elif r1 >= 2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
+                kind, note = "pump", f"1分钟急拉 +{r1:.1f}%，量能脉冲"
+            elif r1 <= -2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
+                kind, note = "dump", f"1分钟快速下砸 {r1:.1f}%，量能脉冲"
+            elif r15 <= -8.0 and vol5 >= eff_min * 1.5 and (mult is None or mult >= 2.0):
                 kind, note = "crash", f"15分钟瀑布 {r15:.1f}%"
-            elif r15 >= 8.0 and vol5 >= min_vol * 1.5 and (mult is None or mult >= 2.0):
+            elif r15 >= 8.0 and vol5 >= eff_min * 1.5 and (mult is None or mult >= 2.0):
                 kind, note = "melt", f"15分钟暴拉 +{r15:.1f}%"
             if not kind:
                 continue
@@ -412,7 +436,7 @@ class RadarEngine:
                 sym,
                 kind,
                 {
-                    "r1": round(self._micro(sym).get("r1m") or 0, 2),
+                    "r1": round(r1, 2),
                     "r5": round(r5, 2),
                     "r15": round(r15, 2),
                     "vol_mult": round(mult, 2) if mult else None,
@@ -434,8 +458,12 @@ class RadarEngine:
         base = t.get("base", sym.split("-")[0])
         info = classify.classify(base, t, self.meta.get(sym))
         if now - prev < 900:
-            for item in self.alerts:
+            for item in list(self.alerts):
                 if item.get("symbol") == sym and item.get("kind") == kind:
+                    try:
+                        self.alerts.remove(item)
+                    except ValueError:
+                        pass
                     item.update(payload)
                     item["ts"] = int(now)
                     item["count"] = int(item.get("count", 1)) + 1
@@ -446,6 +474,7 @@ class RadarEngine:
                     item["market_label"] = "永续" if item["market"] == "swap" else "现货"
                     item["kind_label"] = _KIND_LABELS.get(kind, kind)
                     self._alert_keys[key] = now
+                    self.alerts.appendleft(item)
                     return
         item = {
             "id": self._alert_seq,
@@ -1247,18 +1276,31 @@ class RadarEngine:
                 "uptime": int(time.time() - self.started_at),
                 "ticker_age": int(time.time() - self.last_ticker_ok) if self.last_ticker_ok else None,
                 "source_health": self.source_health,
+                "alert_warmup": int(max(0, 300 - (time.time() - self._hist_since))),
                 "errors": list(self.errors)[:3],
             }
 
     def state(self) -> dict:
         with self.lock:
             signals = list(self.signals.values())
-            alerts = [
+            now_ts = time.time()
+            raw_alerts = [
                 a
-                for a in list(self.alerts)[:60]
+                for a in sorted(
+                    list(self.alerts),
+                    key=lambda x: int(x.get("ts") or 0),
+                    reverse=True,
+                )
                 if not classify.is_leveraged(str(a.get("base") or ""))
                 and not classify.is_stable(str(a.get("base") or ""))
             ]
+            sudden = sum(
+                1
+                for a in raw_alerts
+                if a.get("ts", 0) >= now_ts - 1800
+                and a.get("kind") in ("pump", "dump", "crash", "melt", "signal_pump", "signal_dump")
+            )
+            alerts = raw_alerts[:60]
             day_events = self.day_events
             broad = dict(self._broad)
             tickers_count = len(self.tickers)
@@ -1275,6 +1317,7 @@ class RadarEngine:
             last_ticker_ok = self.last_ticker_ok
             source_health = self.source_health
             failovers = list(self.failover_events)
+            hist_since = self._hist_since
 
         priority = {"pump": 4, "dump": 4, "watch": 2, "neutral": 1}
         signals.sort(key=lambda s: (priority.get(s.get("direction"), 0), s.get("score", 0)), reverse=True)
@@ -1319,13 +1362,6 @@ class RadarEngine:
             "watch": sum(1 for s in signals if s.get("direction") == "watch"),
             "neutral": sum(1 for s in signals if s.get("direction") == "neutral"),
         }
-        cutoff = time.time() - 1800
-        sudden = sum(
-            1
-            for a in alerts
-            if a.get("ts", 0) >= cutoff
-            and a.get("kind") in ("pump", "dump", "crash", "melt", "signal_pump", "signal_dump")
-        )
 
         btc = {
             "price": btc_sig["price"] if btc_sig else 0,
@@ -1351,6 +1387,7 @@ class RadarEngine:
                 "source_note": self.source_note,
                 "source_health": source_health,
                 "ticker_age": int(time.time() - last_ticker_ok) if last_ticker_ok else None,
+                "alert_warmup": int(max(0, 300 - (time.time() - hist_since))),
                 "failovers": failovers,
                 "proxy": bool(self.settings.proxy),
                 "updated": int(last_scan),

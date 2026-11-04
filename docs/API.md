@@ -48,6 +48,7 @@
     "source_note": "OKX 原生行情已连接（现货 + USDT 永续）",
     "source_health": "ok",
     "ticker_age": 3,
+    "alert_warmup": 0,
     "tracked": 761,
     "universe": 771,
     "scanning": false,
@@ -172,6 +173,7 @@ curl "http://127.0.0.1:8770/api/market?kind=cn&page=1&size=10"
   "uptime": 3600,
   "ticker_age": 4,
   "source_health": "ok",
+  "alert_warmup": 0,
   "errors": []
 }
 ```

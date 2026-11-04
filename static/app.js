@@ -804,14 +804,18 @@
 
   function renderAlerts() {
     const alerts = (state.data && state.data.alerts) || [];
-    let list = alerts.filter((a) => {
+    const warmup = Number((state.data && state.data.meta && state.data.meta.alert_warmup) || 0);
+    let list = alerts.slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)).filter((a) => {
       if (state.alertFilter === 'up') return ['pump', 'melt', 'signal_pump'].includes(a.kind);
       if (state.alertFilter === 'down') return ['dump', 'crash', 'signal_dump'].includes(a.kind);
       return true;
     });
     list = list.slice(0, 40);
-    els.alertEmpty.hidden = list.length > 0;
-    els.alertList.innerHTML = list.map((a) => {
+    const warm = warmup > 0
+      ? `<div class="alert-warmup">异动监控预热中 · 还需约 ${Math.ceil(warmup / 60)} 分钟才有完整 5 分钟对比历史（1 分钟脉冲会更早生效）</div>`
+      : '';
+    els.alertEmpty.hidden = list.length > 0 || warmup > 0;
+    els.alertList.innerHTML = warm + list.map((a) => {
       const tone = alertTone(a.kind);
       const isUp = tone === 'up';
       const r5 = Number(a.r5 || 0);

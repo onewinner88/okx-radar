@@ -601,4 +601,23 @@ def detect_source(settings: Settings) -> tuple[BaseSource, str]:
     except Exception as exc:
         errors.append(f"Binance: {exc}")
 
+    # The proxy itself may be down while direct Gate/Binance still works.
+    # Retry those two without the proxy before giving up at startup.
+    if settings.proxy:
+        direct = Settings.from_dict(settings.to_dict())
+        direct.proxy = ""
+        for name in ("gate", "binance"):
+            try:
+                src = build_source(name, direct)
+                saved_retries = src.http.retries
+                src.http.retries = 1
+                try:
+                    ok = src.ping()
+                finally:
+                    src.http.retries = saved_retries
+                if ok:
+                    return src, f"代理不可用，已切换到 {src.label} 直连行情"
+            except Exception as exc:
+                errors.append(f"{name} direct: {exc}")
+
     raise RuntimeError("没有可用的行情源：" + " | ".join(errors))
