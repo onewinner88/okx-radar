@@ -400,32 +400,43 @@ class RadarEngine:
             vol1 = max(h[-1][2] - p1[1], 0.0) if p1 else 0.0
             p15 = self._sample(sym, 900)
             r15 = (price / p15[0] - 1.0) * 100.0 if p15 and p15[0] > 0 else 0.0
-            # A fixed 50k 5m-volume floor excludes most small caps. Scale the
-            # floor down for lower-turnover symbols while keeping the config
-            # value as the upper bound for liquid coins.
             vol24 = float(t.get("vol24") or 0)
             eff_min = min(min_vol, max(2_000.0, vol24 * 0.005))
+            # Endpoint-to-endpoint move misses a spike that fully retraces
+            # inside the 5m window. Use the high/low of the sampled window as
+            # well, and report both values.
+            now_ts = h[-1][0]
+            win5 = [x[1] for x in h if x[0] >= now_ts - 300]
+            r5_high = (max(win5) / p5[0] - 1.0) * 100.0 if win5 else r5
+            r5_low = (min(win5) / p5[0] - 1.0) * 100.0 if win5 else r5
+            win1 = [x[1] for x in h if x[0] >= now_ts - 60]
+            r1_high = (max(win1) / p1[0] - 1.0) * 100.0 if (win1 and p1 and p1[0] > 0) else r1
+            r1_low = (min(win1) / p1[0] - 1.0) * 100.0 if (win1 and p1 and p1[0] > 0) else r1
+            up_move = max(r5, r5_high)
+            down_move = min(r5, r5_low)
+            up1 = max(r1, r1_high)
+            down1 = min(r1, r1_low)
 
             kind = None
             note = ""
-            if r5 >= max(move_th, 5.0) and vol5 >= eff_min and (mult is None or mult >= 2.0):
-                kind, note = "melt", f"5分钟垂直拉升 +{r5:.1f}%"
-            elif r5 <= -max(move_th, 5.0) and vol5 >= eff_min:
-                kind, note = "crash", f"5分钟瀑布下砸 {r5:.1f}%"
-            elif r5 >= move_th and vol5 >= eff_min:
+            if up_move >= max(move_th, 5.0) and vol5 >= eff_min and (mult is None or mult >= 2.0):
+                kind, note = "melt", f"5分钟内最高拉升 +{up_move:.1f}%（现 {r5:+.1f}%）"
+            elif down_move <= -max(move_th, 5.0) and vol5 >= eff_min:
+                kind, note = "crash", f"5分钟内最大下砸 {down_move:.1f}%（现 {r5:+.1f}%）"
+            elif up_move >= move_th and vol5 >= eff_min:
                 if mult is not None and mult >= mult_th:
-                    kind, note = "pump", f"5分钟急拉 +{r5:.1f}%，量能 {mult:.1f}×"
+                    kind, note = "pump", f"5分钟急拉 +{up_move:.1f}%，量能 {mult:.1f}×"
                 else:
-                    kind, note = "pump", (f"5分钟快速拉升 +{r5:.1f}%（量能 {mult:.1f}×）" if mult else f"5分钟快速拉升 +{r5:.1f}%")
-            elif r5 <= -move_th and vol5 >= eff_min:
+                    kind, note = "pump", (f"5分钟最高 +{up_move:.1f}%（现 {r5:+.1f}%，量能 {mult:.1f}×）" if mult else f"5分钟最高 +{up_move:.1f}%（现 {r5:+.1f}%）")
+            elif down_move <= -move_th and vol5 >= eff_min:
                 if mult is not None and mult >= mult_th:
-                    kind, note = "dump", f"5分钟跳水 {r5:.1f}%，量能 {mult:.1f}×"
+                    kind, note = "dump", f"5分钟跳水 {down_move:.1f}%，量能 {mult:.1f}×"
                 else:
-                    kind, note = "dump", (f"5分钟快速下砸 {r5:.1f}%（量能 {mult:.1f}×）" if mult else f"5分钟快速下砸 {r5:.1f}%")
-            elif r1 >= 2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
-                kind, note = "pump", f"1分钟急拉 +{r1:.1f}%，量能脉冲"
-            elif r1 <= -2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
-                kind, note = "dump", f"1分钟快速下砸 {r1:.1f}%，量能脉冲"
+                    kind, note = "dump", (f"5分钟最低 {down_move:.1f}%（现 {r5:+.1f}%，量能 {mult:.1f}×）" if mult else f"5分钟最低 {down_move:.1f}%（现 {r5:+.1f}%）")
+            elif up1 >= 2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
+                kind, note = "pump", f"1分钟内最高急拉 +{up1:.1f}%，量能脉冲"
+            elif down1 <= -2.5 and vol1 >= max(1_000.0, eff_min / 5.0):
+                kind, note = "dump", f"1分钟内最大下砸 {down1:.1f}%，量能脉冲"
             elif r15 <= -8.0 and vol5 >= eff_min * 1.5 and (mult is None or mult >= 2.0):
                 kind, note = "crash", f"15分钟瀑布 {r15:.1f}%"
             elif r15 >= 8.0 and vol5 >= eff_min * 1.5 and (mult is None or mult >= 2.0):
@@ -438,6 +449,8 @@ class RadarEngine:
                 {
                     "r1": round(r1, 2),
                     "r5": round(r5, 2),
+                    "r5_high": round(r5_high, 2),
+                    "r5_low": round(r5_low, 2),
                     "r15": round(r15, 2),
                     "vol_mult": round(mult, 2) if mult else None,
                     "vol_5m": round(vol5, 0),
