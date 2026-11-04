@@ -145,6 +145,7 @@
     els.radarEmpty = $('#radarEmpty');
     els.alertList = $('#alertList');
     els.alertEmpty = $('#alertEmpty');
+    els.majorVolGrid = $('#majorVolGrid');
     els.alertBadge = $('#alertBadge');
     els.eventsUp = $('#eventsUp');
     els.eventsDown = $('#eventsDown');
@@ -255,6 +256,10 @@
     els.alertList.addEventListener('click', (e) => {
       const item = e.target.closest('[data-symbol]');
       if (item) openDrawer(item.dataset.symbol);
+    });
+    els.majorVolGrid.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-symbol]');
+      if (card) openDrawer(card.dataset.symbol);
     });
     els.eventsUp.addEventListener('click', eventRowClick);
     els.eventsDown.addEventListener('click', eventRowClick);
@@ -802,7 +807,39 @@
     </div>`;
   }
 
+  function renderMajorVol() {
+    if (!els.majorVolGrid) return;
+    const signals = (state.data && state.data.signals) || [];
+    const map = new Map(signals.map((s) => [s.base, s]));
+    els.majorVolGrid.innerHTML = MAJOR_DEFS.map(([base, name]) => {
+      const s = map.get(base);
+      if (!s) {
+        return `<div class="major-vol-card"><div class="major-vol-top"><b>${base}</b><span>${name}</span></div><div class="major-vol-foot">等待数据…</div></div>`;
+      }
+      const r1 = Number(s.r1 || 0);
+      const r5 = Number(s.r5 || 0);
+      const r15 = Number(s.r15 || 0);
+      const r1h = Number(s.r1h || 0);
+      const hot = Math.abs(r5) >= 0.5 || Math.abs(r15) >= 1.0;
+      const dir = s.direction || 'neutral';
+      const dirLabel = dir === 'pump' ? '拉升' : dir === 'dump' ? '下砸' : dir === 'watch' ? '观察' : '中性';
+      const tone = (v) => Number(v) >= 0 ? 'up' : 'down';
+      return `<article class="major-vol-card${hot ? ' hot' : ''}" data-symbol="${escAttr(s.symbol)}">
+        <div class="major-vol-top"><b>${esc(base)}</b><span>${esc(name)}</span><span class="sig sig-${escAttr(dir)}">${dirLabel}</span></div>
+        <div class="major-vol-price">${fmtPrice(s.price)}<span class="${tone(s.chg24)}">${fmtPct(s.chg24)}</span></div>
+        <div class="major-vol-moves">
+          <span>1m<b class="${tone(r1)}">${fmtPct(r1)}</b></span>
+          <span>5m<b class="${tone(r5)}">${fmtPct(r5)}</b></span>
+          <span>15m<b class="${tone(r15)}">${fmtPct(r15)}</b></span>
+          <span>1h<b class="${tone(r1h)}">${fmtPct(r1h)}</b></span>
+        </div>
+        <div class="major-vol-foot"><span>量比 ${s.vol_ratio ? Number(s.vol_ratio).toFixed(1) + '×' : '—'}</span><span>强度 <b>${Number(s.score || 0).toFixed(0)}</b></span></div>
+      </article>`;
+    }).join('');
+  }
+
   function renderAlerts() {
+    renderMajorVol();
     const alerts = (state.data && state.data.alerts) || [];
     const warmup = Number((state.data && state.data.meta && state.data.meta.alert_warmup) || 0);
     let list = alerts.slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)).filter((a) => {
