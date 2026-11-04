@@ -28,7 +28,7 @@ class Settings:
 
     # universe
     min_quote_volume: float = 0.0
-    max_pairs: int = 1000
+    max_pairs: int = 1500
     candle_limit: int = 288          # 24h of 5m candles
 
     # timing (seconds)

@@ -3,7 +3,7 @@
   "proxy": "",
   "quote": "USDT",
   "min_quote_volume": 0.0,
-  "max_pairs": 1000,
+  "max_pairs": 1500,
   "candle_limit": 288,
   "ticker_interval": 20.0,
   "scan_interval": 120.0,

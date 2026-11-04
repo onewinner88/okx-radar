@@ -165,6 +165,8 @@ curl "http://127.0.0.1:8770/api/market?kind=cn&page=1&size=10"
   "source": "okx",
   "source_label": "OKX",
   "signals": 761,
+  "tickers": 771,
+  "missing_signals": 0,
   "alerts": 37,
   "last_scan": 1790000000,
   "uptime": 3600,
@@ -227,15 +229,24 @@ curl "http://127.0.0.1:8770/api/market?kind=cn&page=1&size=10"
   "chart": {
     "candles": [[ts, o, h, l, c, v]],
     "ema9": [],
-    "ema21": [],
-    "markers": []
-  }
+    "ema21": []
+  },
+  "quote": {
+    "symbol": "BTC-USDT",
+    "price": 76000.0,
+    "chg24": -1.2,
+    "vol24": 123456789,
+    "market_label": "现货"
+  },
+  "message": null
 }
 ```
 
 - 已扫描标的直接返回内存信号；
 - 未深度扫描的标的会按需拉 5m K 线，计算特征/评分/计划后返回；
-- 标的完全不存在时返回 404。
+- **K 线拉取失败但 ticker 存在时仍返回 HTTP 200**：`chart.candles=[]`、`message` 说明原因、`quote` 给出最新报价；
+- 标的完全不存在时返回 404；
+- 支持 `BTC` 简写，会自动补 `-USDT`。
 
 ## 8. `GET /api/settings` / `POST /api/settings`
 
@@ -246,7 +257,7 @@ GET 返回可修改字段：
   "source": "auto",
   "proxy": "http://127.0.0.1:7897",
   "min_quote_volume": 0,
-  "max_pairs": 1000,
+  "max_pairs": 1500,
   "scan_interval": 120,
   "ticker_interval": 20,
   "signal_threshold": 55,
@@ -265,7 +276,7 @@ POST 只更新传入字段：
 ```bash
 curl -X POST http://127.0.0.1:8770/api/settings \
   -H "Content-Type: application/json" \
-  -d '{"max_pairs":1000,"min_quote_volume":0,"scan_interval":120}'
+  -d '{"max_pairs":1500,"min_quote_volume":0,"scan_interval":120}'
 ```
 
 返回：

@@ -524,6 +524,7 @@ main{position:relative;z-index:1;padding:18px 28px 40px;max-width:1720px;margin:
 .risk-pill{padding:2px 7px;border-radius:5px;background:var(--warn-soft);color:var(--warn);font-size:10px;font-weight:700}
 .drawer-disclaimer{margin-top:14px;font-size:9px;line-height:1.7;color:#526176}
 .drawer-loading{padding:60px 20px;text-align:center;color:var(--dim)}
+.drawer-notice{margin:12px 0;padding:10px 12px;border:1px solid rgba(243,182,74,.3);border-radius:9px;background:var(--warn-soft);color:#ffd98a;font-size:11px;line-height:1.7}
 
 /* ---------------- modal ---------------- */
 .modal-mask{position:fixed;inset:0;z-index:80;background:rgba(2,5,10,.7);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:20px}

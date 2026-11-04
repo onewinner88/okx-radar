@@ -1227,12 +1227,20 @@ class RadarEngine:
     # ---------------------------------------------------------------- state
     def health(self) -> dict:
         with self.lock:
+            missing = sum(
+                1
+                for sym, t in self.tickers.items()
+                if sym not in self.signals
+                and not classify.is_stable(str(t.get("base") or ""))
+                and not classify.is_leveraged(str(t.get("base") or ""))
+            )
             return {
                 "ok": True,
                 "source": self.source.name,
                 "source_label": self.source.label,
                 "signals": len(self.signals),
                 "tickers": len(self.tickers),
+                "missing_signals": missing,
                 "alerts": len(self.alerts),
                 "scanning": self.scanning,
                 "last_scan": int(self.last_scan),
@@ -1506,17 +1514,23 @@ class RadarEngine:
 
     def detail(self, symbol: str) -> Optional[dict]:
         symbol = symbol.upper().replace("_", "-")
+        # Allow /api/coin/BTC as a convenience; the dashboard always uses
+        # the full OKX instId, but external clients often pass just the base.
         with self.lock:
+            if symbol not in self.signals and symbol not in self.tickers and "-" not in symbol:
+                symbol = symbol + "-USDT"
             sig = self.signals.get(symbol)
             bars = self.bars_cache.get(symbol)
-        if bars is None:
+            ticker = self.tickers.get(symbol)
+        if not bars:
             try:
                 bars = self.source.candles(symbol, "5m", 200)
-            except Exception:
+            except Exception as exc:
+                log.info("detail candles %s unavailable: %s", symbol, exc)
                 bars = None
         if sig is None and bars:
             # On-demand analysis for coins outside the deep-scan candidate set.
-            ticker = self.tickers.get(symbol)
+            ticker = ticker or self.tickers.get(symbol)
             if ticker:
                 try:
                     f = features.compute(
@@ -1538,25 +1552,52 @@ class RadarEngine:
                             self.bars_cache[symbol] = bars
                 except Exception as exc:
                     log.debug("on-demand analysis %s: %s", symbol, exc)
-        if sig is None and not bars:
-            return None
-        if bars:
-            closes = [b["c"] for b in bars]
-            ema9 = _ema_chart(closes, 9)
-            ema21 = _ema_chart(closes, 21)
-            candles = [
-                [b["ts"], b["o"], b["h"], b["l"], b["c"], b["v"], 1 if b.get("closed", True) else 0]
-                for b in bars[-160:]
-            ]
-            offset = max(0, len(bars) - 160)
-            chart = {
-                "candles": candles,
-                "ema9": ema9[offset:],
-                "ema21": ema21[offset:],
+        quote = None
+        if ticker:
+            quote = {
+                "symbol": symbol,
+                "base": ticker.get("base"),
+                "price": ticker.get("last"),
+                "chg24": ticker.get("chg24"),
+                "vol24": ticker.get("vol24"),
+                "market": ticker.get("market") or "spot",
+                "market_label": "永续" if (ticker.get("market") or "spot") == "swap" else "现货",
             }
-        else:
-            chart = {"candles": [], "ema9": [], "ema21": []}
-        return {"signal": sig, "chart": chart, "disclaimer": DISCLAIMER}
+        if not bars:
+            # Keep the drawer usable for a newly listed / temporarily
+            # unavailable symbol: return the live quote instead of a bare 404.
+            if ticker or sig:
+                return {
+                    "signal": sig,
+                    "chart": {"candles": [], "ema9": [], "ema21": []},
+                    "quote": quote,
+                    "message": "该标的 K 线暂不可用，已返回最新报价；稍后重试或查看其它周期。",
+                    "disclaimer": DISCLAIMER,
+                }
+            return None
+        closes = [b["c"] for b in bars]
+        ema9 = _ema_chart(closes, 9)
+        ema21 = _ema_chart(closes, 21)
+        candles = [
+            [b["ts"], b["o"], b["h"], b["l"], b["c"], b["v"], 1 if b.get("closed", True) else 0]
+            for b in bars[-160:]
+        ]
+        offset = max(0, len(bars) - 160)
+        chart = {
+            "candles": candles,
+            "ema9": ema9[offset:],
+            "ema21": ema21[offset:],
+        }
+        message = None
+        if sig is None:
+            message = "历史 K 线不足，暂时无法生成完整信号；K 线仍可查看。"
+        return {
+            "signal": sig,
+            "chart": chart,
+            "quote": quote,
+            "message": message,
+            "disclaimer": DISCLAIMER,
+        }
 
     def refresh(self) -> bool:
         self._refresh.set()
@@ -1586,7 +1627,7 @@ class RadarEngine:
                         if key == "sound":
                             setattr(self.settings, key, bool(update[key]))
                         elif key in ("max_pairs",):
-                            setattr(self.settings, key, max(20, min(1000, int(update[key]))))
+                            setattr(self.settings, key, max(20, min(2000, int(update[key]))))
                         elif key == "account_equity":
                             setattr(self.settings, key, max(0.0, min(1_000_000_000.0, float(update[key]))))
                         elif key == "risk_pct":

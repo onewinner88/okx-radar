@@ -1305,14 +1305,34 @@
 
   async function fetchDetail() {
     if (!state.selected) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const res = await fetch(`/api/coin/${encodeURIComponent(state.selected)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/coin/${encodeURIComponent(state.selected)}`, { cache: 'no-store', signal: ctrl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       state.detail = data;
       renderDetail(data);
     } catch (err) {
-      els.drawerContent.innerHTML = '<div class="drawer-loading">无法加载该币种详情<br><span class="dim">' + esc(String(err)) + '</span></div>';
+      const reason = err && err.name === 'AbortError' ? '请求超时' : String(err);
+      const local = (state.data?.signals || []).find((s) => s.symbol === state.selected);
+      if (local) {
+        // The quote/signal is already in /api/state; keep the drawer useful
+        // even when the detail/candle request fails transiently.
+        renderDetail({
+          signal: local,
+          chart: { candles: [], ema9: [], ema21: [] },
+          quote: { symbol: local.symbol, base: local.base, price: local.price, chg24: local.chg24, vol24: local.vol24 },
+          message: `K 线接口暂时不可用（${reason}），已显示报价和信号；稍后会自动重试。`,
+        });
+      } else {
+        els.drawerContent.innerHTML =
+          `<div class="drawer-loading">无法加载该币种详情<br><span class="dim">${esc(reason)}</span><br><button class="btn" id="detailRetry" type="button">重试</button></div>`;
+        const retry = $('#detailRetry');
+        if (retry) retry.addEventListener('click', () => fetchDetail());
+      }
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -1332,8 +1352,18 @@
   function renderDetail(data) {
     const s = data.signal;
     const chart = data.chart || { candles: [] };
+    const quote = data.quote;
+    const notice = data.message ? `<div class="drawer-notice">${esc(data.message)}</div>` : '';
     if (!s) {
-      els.drawerContent.innerHTML = `<div class="drawer-loading">该币种暂无信号<br><span class="dim">可能已退出监控池，但 K 线仍可查看</span></div>`;
+      const quoteHtml = quote
+        ? `<div class="drawer-sub">
+            <div class="kv"><span>最新价</span><b>${fmtPrice(quote.price)}</b></div>
+            <div class="kv"><span>24h</span><b class="${Number(quote.chg24) >= 0 ? 'up' : 'down'}">${fmtPct(quote.chg24)}</b></div>
+            <div class="kv"><span>24h 成交额</span><b>$${fmtVol(quote.vol24)}</b></div>
+            <div class="kv"><span>市场</span><b>${esc(quote.market_label || '')}</b></div>
+          </div>`
+        : '';
+      els.drawerContent.innerHTML = `<div class="drawer-loading">该币种暂无信号<br><span class="dim">可能已退出监控池，但最新报价和 K 线仍可查看</span></div>${quoteHtml}${notice}`;
       if (chart.candles && chart.candles.length) {
         els.drawerContent.innerHTML += `<div class="chart-card"><div class="chart-wrap"><canvas id="detailChart"></canvas><div class="chart-tip" id="chartTip"></div></div></div>`;
         drawChart($('#detailChart'), chart, null);
@@ -1372,6 +1402,7 @@
       <div class="scen worst"><span>下沿参考</span><b>${fmtPrice(levels.target2)}</b></div>`;
     const tradeUrl = `https://www.gate.io/trade/${encodeURIComponent(s.base)}_USDT`;
     const chartLegend = `<span><i class="dot" style="background:var(--chart-ema9)"></i>EMA9</span><span><i class="dot" style="background:var(--chart-ema21)"></i>EMA21</span><span>红涨绿跌</span>`;
+    const hasChart = (chart.candles || []).length > 0;
 
     els.drawerContent.innerHTML = `
       <div class="drawer-hero">
@@ -1390,6 +1421,8 @@
           <div class="chg ${Number(s.chg24) >= 0 ? 'up' : 'down'}">24h ${fmtPct(s.chg24)}</div>
         </div>
       </div>
+
+      ${notice}
 
       <div class="drawer-sub">
         <div class="kv"><span>24h 成交额</span><b>$${fmtVol(s.vol24)}</b></div>
@@ -1416,10 +1449,11 @@
 
       ${planDetailHtml(s)}
 
+      ${hasChart ? `
       <div class="chart-card">
         <div class="chart-head"><span>5m K 线 · 最近 24 小时</span><div class="legend">${chartLegend}</div></div>
         <div class="chart-wrap"><canvas id="detailChart"></canvas><div class="chart-tip" id="chartTip"></div></div>
-      </div>
+      </div>` : ''}
 
       <div class="scenario">
         <h4 class="section-h">未来 1–2 小时推演 <span class="muted">预计波动 ±${Number(s.expected || 0).toFixed(1)}% · 风险 ${esc(s.risk || '—')}</span></h4>

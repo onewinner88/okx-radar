@@ -79,7 +79,7 @@ okx-radar/
 | `source` | `auto` | `auto` / `okx` / `gate` / `binance` |
 | `proxy` | 空 | HTTP CONNECT 代理，如 `http://127.0.0.1:7897` |
 | `min_quote_volume` | `0` | 0 = 覆盖全部标的 |
-| `max_pairs` | `1000` | 每轮最多扫描数 |
+| `max_pairs` | `1500` | 每轮最多扫描数 |
 | `scan_interval` | `120` | 扫描间隔（秒） |
 | `ticker_interval` | `20` | ticker 刷新间隔 |
 | `signal_threshold` | `55` | 拉升/下砸信号阈值 |
@@ -237,9 +237,17 @@ OKX 在部分网络下无法直连。推荐：
 ### 启动后没有信号
 
 - 首次扫描需要 45–75 秒；
-- 看 `/api/health` 的 `signals`、`scanning`；
+- 看 `/api/health` 的 `signals`、`scanning`、`missing_signals`；
 - 看 `data/radar.log`；
 - 若 `source_health=down`，检查代理/节点。
+
+### 个别币种详情打不开
+
+- 先确认 `/api/health` 的 `missing_signals` 是否为 0；
+- `max_pairs` 默认 1500，可覆盖 Gate 约 1080 个标的；不要降到 1000 以下；
+- `/api/coin` 在 K 线失败时会返回 `quote` 和 `message`，前端会用状态缓存兜底；
+- 仍失败时看 `data/radar.log` 的 `detail candles ... unavailable`；
+- 新上市/已下架标的可能暂时没有 5m K 线，等下一轮 ticker 或切换数据源后重试。
 
 ### 桌面快捷方式失效
 

@@ -124,7 +124,7 @@ candles(symbol, bar="5m", limit=288) -> list[Candle]
 2. `WATCH_COINS`（AKE/IRYS）强制加入；
 3. 所有股票/股票永续（`stock_meta` 命中）强制加入；
 4. 按 24h 成交额、涨跌幅、量比、5m 动量计算活动度，补足 `max_pairs`；
-5. 默认 `max_pairs=1000`、`min_quote_volume=0`，因此一轮可以覆盖 OKX 当前全部约 760 个非稳定币/非杠杆标的。
+5. 默认 `max_pairs=1500`、`min_quote_volume=0`，因此一轮可以覆盖 OKX 当前全部约 760 个、Gate 约 1080 个非稳定币/非杠杆标的。
 
 扫描结果写入 `self.signals`；状态接口只序列化精简字段，交易计划保留摘要。
 
@@ -230,6 +230,14 @@ signal_events(
 - 主雷达 100 条/页，全市场 50 条/页，股票板块按集团分组；
 - 主题通过 `html[data-theme]` + CSS 变量 + `localStorage`；
 - 图表用 Canvas 手绘 K 线、EMA、成交量、sparkline。
+
+### 10.1 详情加载兜底
+
+- 详情请求 15 秒超时；
+- K 线失败但 ticker 存在时，后端返回 HTTP 200 + `quote` + `message`，不返回裸 404；
+- 前端失败时优先用 `/api/state` 中已有信号/报价渲染，再给重试按钮；
+- `/api/coin/BTC` 自动补全为 `BTC-USDT`；
+- JSON 序列化过滤 `NaN/Infinity`，避免浏览器 `JSON.parse` 整页失败。
 
 ## 11. 桌面与恢复
 

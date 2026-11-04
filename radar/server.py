@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import mimetypes
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +14,17 @@ from .config import STATIC_DIR, Settings
 from .engine import RadarEngine
 
 log = logging.getLogger("radar.server")
+
+
+def _safe_json(value):
+    """Replace non-finite floats so JSON.parse() never sees NaN/Infinity."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(k): _safe_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_safe_json(v) for v in value]
+    return value
 
 
 class RadarHTTPServer(ThreadingHTTPServer):
@@ -42,7 +54,9 @@ class Handler(BaseHTTPRequestHandler):
         log.debug("%s - %s", self.address_string(), fmt % args)
 
     def _json(self, obj, status: int = 200) -> None:
-        body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        body = json.dumps(
+            _safe_json(obj), ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
         try:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")

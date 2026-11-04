@@ -72,7 +72,7 @@ assets/radar.ico   # 桌面图标
 python run.py --port 8770                 :: 指定端口（被占用会自动 +1）
 python run.py --source gate               :: 锁定数据源：auto / okx / gate / binance
 python run.py --proxy http://127.0.0.1:7890  :: 通过本地代理访问 OKX
-python run.py --max-pairs 1000            :: 覆盖全部约 760 个标的
+python run.py --max-pairs 1500            :: 覆盖 OKX 约 760 / Gate 约 1080 个标的
 python run.py --no-browser                :: 不自动打开浏览器
 ```
 
@@ -364,6 +364,9 @@ okx-radar/
 ---
 
 ## 8. 常见问题
+
+**Q：有些币种点开加载失败？**
+已做三层兜底：① 每轮扫描上限提高到 1500，覆盖 OKX 约 760 / Gate 约 1080 个标的；② `/api/coin` 在 K 线拉取失败时返回最新报价和提示，不再直接 404；③ 前端请求 15 秒超时后回退到 `/api/state` 里的信号/报价，并给“重试”按钮。若仍失败，查看 `/api/health` 的 `missing_signals` 和 `data/radar.log`。
 
 **Q：为什么有些币显示“山寨/其他”？**
 加密市场有成千上万个代币，很多没有明确叙事。程序覆盖 500+ 主流符号，并用名称关键词补充；仍未识别的会归入“山寨/其他”，但依然有市值层级、波动率、新币等标签，不影响信号计算。
