@@ -212,7 +212,18 @@ main{position:relative;z-index:1;padding:18px 28px 40px;max-width:1720px;margin:
   border:1px solid var(--line);
   align-items:center;
 }
-.market-btc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.market-btc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;cursor:pointer;border-radius:8px;padding:2px 4px;margin:-2px -4px;transition:background .15s}
+.market-btc:hover{background:rgba(255,255,255,.035)}
+.market-btc[aria-expanded="true"]{background:rgba(243,182,74,.07)}
+.market-caret{font-size:15px;color:var(--dim);transition:transform .18s;margin-left:1px;line-height:1}
+.market-btc[aria-expanded="true"] .market-caret{transform:rotate(180deg);color:var(--warn)}
+.major-drop{margin-top:8px;padding:14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(150deg,rgba(18,29,44,.75),rgba(10,16,25,.9));box-shadow:var(--shadow)}
+.major-drop[hidden]{display:none}
+.major-drop-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.major-drop-head h3{font-size:13px;margin:0;color:#e2ebf8}
+.major-drop-head span{display:block;margin-top:3px;font-size:9px;color:var(--dim)}
+.note-close{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:11px}
+.note-close:hover{color:#fff;border-color:var(--line-2)}
 .market-label{font-family:var(--mono);font-size:10px;letter-spacing:1.4px;color:#f5b84b;border:1px solid rgba(243,182,74,.3);padding:2px 6px;border-radius:4px}
 .market-btc strong{font-family:var(--mono);font-size:19px;letter-spacing:-.3px}
 .market-btc .pct{font-family:var(--mono);font-size:12px;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.04)}

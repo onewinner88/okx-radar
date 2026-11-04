@@ -111,6 +111,10 @@
     if (tab && ['radar', 'stocks', 'market', 'plans', 'perf', 'alerts', 'events', 'sectors', 'help'].includes(tab)) setTab(tab);
     if (params.get('settings') === '1') setTimeout(openSettings, 500);
     if (params.get('themepop') === '1') setTimeout(() => els.themePop.classList.add('show'), 600);
+    if (params.get('majors') === '1') setTimeout(() => {
+      els.majorDrop.hidden = false;
+      els.btcToggle.setAttribute('aria-expanded', 'true');
+    }, 700);
     if (deep) setTimeout(() => openDrawer(deep.toUpperCase()), 700);
   }
 
@@ -132,6 +136,10 @@
     els.btcChg = $('#btcChg');
     els.btcR15 = $('#btcR15');
     els.btcR1h = $('#btcR1h');
+    els.btcToggle = $('#btcToggle');
+    els.majorDrop = $('#majorDrop');
+    els.majorDropGrid = $('#majorDropGrid');
+    els.majorDropClose = $('#majorDropClose');
     els.breadthText = $('#breadthText');
     els.breadthFill = $('#breadthFill');
     els.breadthUp = $('#breadthUp');
@@ -210,6 +218,22 @@
     $('#noteClose').addEventListener('click', () => {
       state.noteClosed = true;
       els.sourceNote.style.display = 'none';
+    });
+    const setMajorDrop = (open) => {
+      els.majorDrop.hidden = !open;
+      els.btcToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    els.btcToggle.addEventListener('click', () => setMajorDrop(els.majorDrop.hidden));
+    els.btcToggle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setMajorDrop(els.majorDrop.hidden);
+      }
+    });
+    els.majorDropClose.addEventListener('click', () => setMajorDrop(false));
+    els.majorDropGrid.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-symbol]');
+      if (card) openDrawer(card.dataset.symbol);
     });
     $('#tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
@@ -808,10 +832,10 @@
   }
 
   function renderMajorVol() {
-    if (!els.majorVolGrid) return;
+    if (!els.majorVolGrid && !els.majorDropGrid) return;
     const signals = (state.data && state.data.signals) || [];
     const map = new Map(signals.map((s) => [s.base, s]));
-    els.majorVolGrid.innerHTML = MAJOR_DEFS.map(([base, name]) => {
+    const cards = MAJOR_DEFS.map(([base, name]) => {
       const s = map.get(base);
       if (!s) {
         return `<div class="major-vol-card"><div class="major-vol-top"><b>${base}</b><span>${name}</span></div><div class="major-vol-foot">等待数据…</div></div>`;
@@ -836,6 +860,8 @@
         <div class="major-vol-foot"><span>量比 ${s.vol_ratio ? Number(s.vol_ratio).toFixed(1) + '×' : '—'}</span><span>强度 <b>${Number(s.score || 0).toFixed(0)}</b></span></div>
       </article>`;
     }).join('');
+    if (els.majorVolGrid) els.majorVolGrid.innerHTML = cards;
+    if (els.majorDropGrid) els.majorDropGrid.innerHTML = cards;
   }
 
   function renderAlerts() {

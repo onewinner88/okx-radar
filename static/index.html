@@ -81,12 +81,13 @@
   </section>
 
   <section class="market-strip">
-    <div class="market-btc">
+    <div class="market-btc" id="btcToggle" role="button" tabindex="0" aria-expanded="false" aria-controls="majorDrop">
       <span class="market-label">BTC</span>
       <strong id="btcPrice">–</strong>
       <span class="pct" id="btcChg">–</span>
       <span class="market-mini">15m <b id="btcR15">–</b></span>
       <span class="market-mini">1h <b id="btcR1h">–</b></span>
+      <span class="market-caret" id="btcCaret">⌄</span>
     </div>
     <div class="breadth">
       <div class="breadth-head"><span>市场广度</span><b id="breadthText">–</b></div>
@@ -97,6 +98,14 @@
     <div class="market-tag"><span>弱势板块</span><b id="coldSector">–</b></div>
     <div class="market-next"><span>下次扫描</span><b id="nextScan">–</b></div>
   </section>
+
+  <div class="major-drop" id="majorDrop" hidden>
+    <div class="major-drop-head">
+      <div><h3>主流货币</h3><span>BTC / ETH / ZEC / SOL / XRP / BNB / DOGE / ADA / AVAX / LINK · 1m / 5m / 15m / 1h</span></div>
+      <button class="note-close" id="majorDropClose" title="收起">✕</button>
+    </div>
+    <div class="major-vol-grid" id="majorDropGrid"></div>
+  </div>
 
   <div class="workspace">
     <nav class="tabs" id="tabs">
