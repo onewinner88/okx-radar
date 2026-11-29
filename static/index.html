@@ -512,17 +512,17 @@
       <div class="field-row">
         <label>数据源
           <select name="source">
-            <option value="auto">自动（OKX → Gate → Binance）</option>
+            <option value="auto">自动（无代理优先 Gate）</option>
             <option value="okx">OKX 原生</option>
             <option value="gate">Gate.io</option>
             <option value="binance">Binance Vision</option>
           </select>
         </label>
         <label>HTTP 代理
-          <input name="proxy" placeholder="http://127.0.0.1:7890">
+          <input name="proxy" placeholder="留空 = 不翻墙直连">
         </label>
       </div>
-      <p class="field-hint">OKX 公开行情不需要 API Key；本程序不保存任何 API Key / Secret，也不下单。若以后要看账户持仓，再单独加只读密钥。</p>
+      <p class="field-hint"><b>不用翻墙：代理留空</b>，自动优先 Gate.io / Binance Vision 直连；<b>需要 OKX 原生行情时</b>再填代理（如 http://127.0.0.1:7897）并重启。OKX 公开行情不需要 API Key，本程序不保存任何 Key/Secret。</p>
       <div class="field-row">
         <label>最小 24h 成交额（USDT）
           <input name="min_quote_volume" type="number" min="0" step="10000">

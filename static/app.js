@@ -526,15 +526,16 @@
     const age = Number(meta.ticker_age || 0);
     const down = health === 'down' || age > 180;
     const delayed = health !== 'ok' || age > 60;
+    const direct = !meta.proxy;
     els.sourceLabel.textContent = down
       ? `${label} · 延迟 ${age}s`
-      : (isOkx ? `${label} 原生行情` : `${label} 行情`);
-    els.livePill.classList.toggle('warn', !isOkx || delayed || health === 'degraded');
+      : (isOkx ? `${label} 原生行情` : direct ? `${label} 直连` : `${label} 行情`);
+    els.livePill.classList.toggle('warn', (!isOkx && !direct) || delayed || health === 'degraded');
     els.livePill.classList.toggle('down', down);
-    els.footerSource.textContent = `数据源：${label}${delayed ? ` · 延迟 ${age}s` : ''}`;
+    els.footerSource.textContent = `数据源：${label}${direct ? '（直连）' : ''}${delayed ? ` · 延迟 ${age}s` : ''}`;
     if (!state.noteClosed) {
       els.sourceNote.style.display = 'flex';
-      els.sourceNote.classList.toggle('ok', isOkx && !delayed);
+      els.sourceNote.classList.toggle('ok', (isOkx || direct) && !delayed);
       if (down) {
         els.sourceNoteText.textContent =
           `行情源 ${label} 已 ${age} 秒没有更新，正在自动重试/切换；当前页面数据可能已过期，请勿据此下单。`;
@@ -543,6 +544,9 @@
           `行情源 ${label} 延迟 ${age} 秒，正在恢复；信号可能滞后。`;
       } else if (isOkx) {
         els.sourceNoteText.textContent = 'OKX 原生行情已连接 · 现货 + USDT 永续合约监控中 · 仅使用公开行情，不涉及账户与下单';
+      } else if (!meta.proxy) {
+        els.sourceNoteText.textContent =
+          `直连模式（无需代理）· 当前使用 ${label} 公开行情；OKX 通常需要代理，不需要 OKX 时保持代理留空即可。`;
       } else {
         els.sourceNoteText.textContent =
           `OKX 直连不可用，已自动切换 ${label} 公开行情（币种与 OKX 高度重合）；在设置中填入代理并重启，即可优先接入 OKX 原生行情。`;

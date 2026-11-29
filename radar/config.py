@@ -33,7 +33,7 @@ class Settings:
 
     # timing (seconds)
     ticker_interval: float = 20.0
-    scan_interval: float = 120.0
+    scan_interval: float = 180.0
     meta_interval: float = 600.0
 
     # signal thresholds

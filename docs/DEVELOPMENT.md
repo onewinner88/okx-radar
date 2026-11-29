@@ -26,7 +26,9 @@ python run.py
 首次启动会：
 
 1. 读 `data/config.json`（不存在则用默认值）；
-2. 探测 OKX → Gate → Binance；
+2. 探测数据源：
+   - 代理留空（默认，不翻墙）：Gate → Binance → OKX；
+   - 填了代理：OKX → Gate → Binance；
 3. 启动扫描器；
 4. 启动 HTTP 服务。
 
@@ -77,10 +79,10 @@ okx-radar/
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
 | `source` | `auto` | `auto` / `okx` / `gate` / `binance` |
-| `proxy` | 空 | HTTP CONNECT 代理，如 `http://127.0.0.1:7897` |
+| `proxy` | 空 | HTTP CONNECT 代理；**留空=不翻墙直连 Gate/Binance** |
 | `min_quote_volume` | `0` | 0 = 覆盖全部标的 |
 | `max_pairs` | `1500` | 每轮最多扫描数 |
-| `scan_interval` | `120` | 扫描间隔（秒） |
+| `scan_interval` | `180` | 扫描间隔（秒） |
 | `ticker_interval` | `20` | ticker 刷新间隔 |
 | `signal_threshold` | `55` | 拉升/下砸信号阈值 |
 | `watch_threshold` | `45` | 观察阈值 |
@@ -215,7 +217,13 @@ create_shortcut.ps1
 
 ## 10. 代理与网络
 
-OKX 在部分网络下无法直连。推荐：
+**不需要翻墙时，把 `proxy` 留空**：
+
+- 程序按 Gate → Binance → OKX 探测；
+- Gate/Binance 直连可用；
+- OKX 通常被 DNS/SNI 阻断，不参与优先探测。
+
+需要 OKX 原生行情时：
 
 1. Clash Verge / Mihomo 开启混合端口（常见 7897）；
 2. 设置 `data/config.json`：

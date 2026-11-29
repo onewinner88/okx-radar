@@ -560,49 +560,31 @@ def detect_source(settings: Settings) -> tuple[BaseSource, str]:
         return src, f"已手动锁定 {src.label} 数据源"
 
     errors: list[str] = []
-    # OKX first, but with a short timeout so startup never hangs on a blocked network.
-    try:
-        okx = build_source("okx", settings)
-        saved_retries = okx.http.retries
-        okx.http.retries = 0
+    # Without a proxy, Gate/Binance are reachable from mainland networks while
+    # OKX is usually blocked. Try the reachable ones first so startup is fast.
+    order = ("okx", "gate", "binance") if settings.proxy else ("gate", "binance", "okx")
+    for name in order:
         try:
-            ok = okx.ping()
-        finally:
-            okx.http.retries = saved_retries
-        if ok:
-            return okx, "OKX 原生行情已连接（现货 + USDT 永续）"
-    except Exception as exc:
-        errors.append(f"OKX: {exc}")
-
-    try:
-        gate = build_source("gate", settings)
-        saved_retries = gate.http.retries
-        gate.http.retries = 1
-        try:
-            ok = gate.ping()
-        finally:
-            gate.http.retries = saved_retries
-        if ok:
-            note = "OKX 直连不可用，已自动切换到 Gate.io 公开行情（币种与 OKX 高度重合）"
-            return gate, note
-    except Exception as exc:
-        errors.append(f"Gate: {exc}")
-
-    try:
-        binance = build_source("binance", settings)
-        saved_retries = binance.http.retries
-        binance.http.retries = 1
-        try:
-            ok = binance.ping()
-        finally:
-            binance.http.retries = saved_retries
-        if ok:
-            return binance, "OKX / Gate 均不可用，已切换到 Binance Vision 行情"
-    except Exception as exc:
-        errors.append(f"Binance: {exc}")
+            src = build_source(name, settings)
+            saved_retries = src.http.retries
+            src.http.retries = 0
+            try:
+                ok = src.ping()
+            finally:
+                src.http.retries = saved_retries
+            if not ok:
+                continue
+            if not settings.proxy:
+                note = f"直连模式（无需代理），当前使用 {src.label} 公开行情"
+            elif name == "okx":
+                note = "OKX 原生行情已连接（现货 + USDT 永续）"
+            else:
+                note = f"OKX 直连不可用，已自动切换到 {src.label} 公开行情"
+            return src, note
+        except Exception as exc:
+            errors.append(f"{name}: {exc}")
 
     # The proxy itself may be down while direct Gate/Binance still works.
-    # Retry those two without the proxy before giving up at startup.
     if settings.proxy:
         direct = Settings.from_dict(settings.to_dict())
         direct.proxy = ""

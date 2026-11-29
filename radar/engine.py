@@ -335,7 +335,8 @@ class RadarEngine:
             self._last_failover = time.time()
             current = self.source.name
             attempts: list[tuple[str, Settings]] = []
-            for name in ("okx", "gate", "binance"):
+            failover_order = ("okx", "gate", "binance") if self.settings.proxy else ("binance", "gate", "okx")
+            for name in failover_order:
                 if name != current:
                     attempts.append((name, self.settings))
             if self.settings.proxy:

@@ -6,7 +6,7 @@
   "max_pairs": 1500,
   "candle_limit": 288,
   "ticker_interval": 20.0,
-  "scan_interval": 120.0,
+  "scan_interval": 180.0,
   "meta_interval": 600.0,
   "signal_threshold": 55.0,
   "watch_threshold": 45.0,

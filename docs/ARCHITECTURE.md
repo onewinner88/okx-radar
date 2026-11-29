@@ -91,14 +91,16 @@ tickers() -> dict[str, Ticker]
 candles(symbol, bar="5m", limit=288) -> list[Candle]
 ```
 
-`build_source(name, settings)` 构造具体适配器；`detect_source(settings)` 在启动时按 `OKX → Gate → Binance` 探测。
+`build_source(name, settings)` 构造具体适配器；`detect_source(settings)` 在启动时探测：无代理按 `Gate → Binance → OKX`，有代理按 `OKX → Gate → Binance`。
 
 ### 5.2 启动探测
 
 `detect_source` 会：
 
 1. 如果配置指定了 `source=okx/gate/binance`，优先该源；
-2. `source=auto` 时按 OKX → Gate → Binance 顺序尝试（失败源跳过）；
+2. `source=auto` 时：
+   - 代理留空（不翻墙）：Gate → Binance → OKX；
+   - 填了代理：OKX → Gate → Binance；
 3. 返回数据源对象和 `source_note`，在 UI 顶部显示。
 
 ### 5.3 运行时切换
@@ -289,7 +291,7 @@ price_alerts(
 当前 OKX 约 760 个标的：
 
 - 全量扫描约 55–70 秒（14 并发、keep-alive）；
-- 扫描间隔 120 秒；
+- 扫描间隔 180 秒；
 - `/api/state` 约 1.7 MB，前端 8 秒轮询；
 - 主雷达 100 条/页，避免 700+ 行 DOM + Canvas 同时渲染。
 

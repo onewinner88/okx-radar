@@ -71,7 +71,7 @@ def main() -> int:
     print(BANNER)
     print(f"  {APP_NAME}  v{VERSION}  ·  {APP_SUB}")
     print("  " + "-" * 58)
-    print(f"  正在检测行情源（OKX → Gate.io → Binance）...")
+    print("  正在检测行情源（无代理：Gate → Binance；有代理：OKX → Gate → Binance）...")
     try:
         engine = RadarEngine(settings)
     except Exception as exc:
